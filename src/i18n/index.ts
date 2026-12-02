@@ -630,11 +630,13 @@ const saved = (() => {
     return null;
   }
 })();
-// A saved choice wins. On a first visit the interface follows the device
-// language: Indonesian phones start in Bahasa Indonesia, everything else in English.
+// A saved choice wins. On a first visit the interface follows the device's
+// primary language: Indonesian ('id', or the legacy 'in') starts in Bahasa
+// Indonesia, everything else in English.
 export function initialLocale(stored: string | null, languages: readonly string[]): Locale {
   if (stored === 'id' || stored === 'en') return stored;
-  return languages.some((language) => language.toLowerCase().split('-')[0] === 'id') ? 'id' : 'en';
+  const primary = (languages[0] ?? '').toLowerCase().split(/[-_]/)[0];
+  return primary === 'id' || primary === 'in' ? 'id' : 'en';
 }
 const deviceLanguages = (() => {
   if (typeof navigator === 'undefined') return [];

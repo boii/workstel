@@ -81,10 +81,12 @@ test('the debounced search keeps rows on screen and aborts stale requests', asyn
   assert.ok(vault.includes('controller.signal.aborted'), 'aborted requests never clear the list');
 });
 
-test('first visit follows the device language; a saved choice wins', () => {
+test('first visit follows the device primary language; a saved choice wins', () => {
   assert.equal(initialLocale(null, ['id-ID', 'en-US']), 'id');
-  assert.equal(initialLocale(null, ['en-US', 'id']), 'id');
+  assert.equal(initialLocale(null, ['en-US', 'id']), 'en');
   assert.equal(initialLocale(null, ['ID']), 'id');
+  assert.equal(initialLocale(null, ['in-ID']), 'id');
+  assert.equal(initialLocale(null, ['id_ID']), 'id');
   assert.equal(initialLocale(null, ['en-GB']), 'en');
   assert.equal(initialLocale(null, ['ms-MY']), 'en');
   assert.equal(initialLocale(null, []), 'en');
