@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import en from '../modules/vault/locales/en';
 import id from '../modules/vault/locales/id';
+import { initialLocale } from '../i18n';
 
 const shellMessages = await readFile('src/i18n/index.ts', 'utf8');
 const app = await readFile('src/App.vue', 'utf8');
@@ -78,4 +79,16 @@ test('the debounced search keeps rows on screen and aborts stale requests', asyn
   assert.ok(vault.includes('clearTimeout(searchTimer)'), 'pending searches are cancelled');
   assert.ok(vault.includes('hadEntries'), 'rows survive a new search');
   assert.ok(vault.includes('controller.signal.aborted'), 'aborted requests never clear the list');
+});
+
+test('first visit follows the device language; a saved choice wins', () => {
+  assert.equal(initialLocale(null, ['id-ID', 'en-US']), 'id');
+  assert.equal(initialLocale(null, ['en-US', 'id']), 'id');
+  assert.equal(initialLocale(null, ['ID']), 'id');
+  assert.equal(initialLocale(null, ['en-GB']), 'en');
+  assert.equal(initialLocale(null, ['ms-MY']), 'en');
+  assert.equal(initialLocale(null, []), 'en');
+  assert.equal(initialLocale('en', ['id-ID']), 'en');
+  assert.equal(initialLocale('id', ['en-US']), 'id');
+  assert.equal(initialLocale('fr', ['en-US']), 'en');
 });

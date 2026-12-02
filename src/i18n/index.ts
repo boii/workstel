@@ -630,7 +630,17 @@ const saved = (() => {
     return null;
   }
 })();
-export const locale = ref<Locale>(saved === 'id' ? 'id' : 'en');
+// A saved choice wins. On a first visit the interface follows the device
+// language: Indonesian phones start in Bahasa Indonesia, everything else in English.
+export function initialLocale(stored: string | null, languages: readonly string[]): Locale {
+  if (stored === 'id' || stored === 'en') return stored;
+  return languages.some((language) => language.toLowerCase().split('-')[0] === 'id') ? 'id' : 'en';
+}
+const deviceLanguages = (() => {
+  if (typeof navigator === 'undefined') return [];
+  return navigator.languages?.length ? navigator.languages : [navigator.language ?? ''];
+})();
+export const locale = ref<Locale>(initialLocale(saved, deviceLanguages));
 export function t(key: MessageKey): string {
   return locale.value === 'id' ? indonesian[key] : english[key];
 }
