@@ -28,6 +28,8 @@ async function decide(offer: TransferOffer, accept: boolean) {
     const result = await vaultRpc('vault_transfer_offer_decide', {
       p_offer_id: offer.id,
       p_accept: accept,
+      // Acceptance covers exactly the accounts shown; the server refuses if that list changed.
+      p_account_ids: accept ? offer.accounts.map((account) => account.id) : null,
     });
     const moved = Number(result.data?.transferred);
     emit(
@@ -37,10 +39,15 @@ async function decide(offer: TransferOffer, accept: boolean) {
         : messages.value.offerDeclined,
     );
   } catch (error) {
+    const code = error instanceof VaultRequestError ? error.code : '';
     failure.value =
-      error instanceof VaultRequestError && error.code === 'OFFER_UNAVAILABLE'
+      code === 'OFFER_UNAVAILABLE'
         ? messages.value.offerUnavailable
-        : messages.value.loadError;
+        : code === 'OFFER_CHANGED'
+          ? messages.value.offerChanged
+          : code === 'SESSION_EXPIRED'
+            ? messages.value.offerSessionExpired
+            : messages.value.loadError;
   } finally {
     deciding.value = null;
     await load();
@@ -85,7 +92,7 @@ onUnmounted(() => {
       <ul class="vault-offers-list">
         <li
           v-for="account in offer.accounts"
-          :key="account.name + account.departmentName"
+          :key="account.id"
         >
           {{ account.name }} <small>· {{ account.departmentName }}</small>
         </li>

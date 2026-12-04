@@ -1,6 +1,8 @@
 -- Rolls back migration 202612050001_password_change_gate.sql.
+-- Roll back 202612050002 first: its offer functions call password_change_pending.
 -- Temporary passwords then close only the Vue shell again, as before 5 December 2026: anyone
--- holding one can use the account's grants through the API. The flags in user_flags are kept.
+-- holding one can use the account's grants through the API, and tokens issued before a password
+-- change work again until they expire. The flags in user_flags are kept; the change times are not.
 -- Restores the helper definitions from 202611040006, 202611010001, 202611040008, 202611100002
 -- and 202611050002, removes the
 -- PostgREST pre-request check and asks PostgREST to reload its configuration.
@@ -94,6 +96,12 @@ do $$ begin
  end if;
 end $$;
 drop function public.workstel_pre_request();
+create or replace function public.workstel_user_admin_flag(p_user_id uuid,p_must_change boolean)
+returns void language sql security definer set search_path='' as $$
+ insert into workstel_private.user_flags(user_id,must_change_password) values(p_user_id,p_must_change)
+ on conflict (user_id) do update set must_change_password=excluded.must_change_password,updated_at=clock_timestamp() $$;
+drop function workstel_private.session_replaced();
+alter table workstel_private.user_flags drop column password_changed_at;
 drop function workstel_private.password_change_pending(uuid);
 delete from workstel_private.schema_migrations where version='202612050001';
 notify pgrst,'reload schema';

@@ -57,7 +57,11 @@ test('every signed-in account replaces a temporary password first', async () => 
     'the password screen comes before the attendance-only shell',
   );
   assert.ok(app.includes('() => !runtime.demo && auth.moduleAccess.value.mustChangePassword'));
-  assert.ok(app.includes('await auth.refresh();'));
+  // A changed password ends every Auth session, so the shell signs out with a notice instead of
+  // reusing the revoked session.
+  assert.ok(app.includes("endSession('passwordChangedSignIn');"));
+  assert.ok(!auth.includes('refresh()'));
+  assert.ok(auth.includes('if (notice) failure.value = notice;'));
   // Accounts without workspace access stop at the password screen before self check-in.
   const empty = auth.slice(auth.indexOf('!data.data.length'));
   assert.ok(

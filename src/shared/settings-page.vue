@@ -20,7 +20,12 @@ const props = defineProps<{
   platformAdmin: boolean;
   switchableModules: readonly ModuleManifest[];
 }>();
-const emit = defineEmits<{ signOut: []; openShortcuts: []; modulesChanged: [] }>();
+const emit = defineEmits<{
+  signOut: [];
+  passwordChanged: [];
+  openShortcuts: [];
+  modulesChanged: [];
+}>();
 
 // Demo access mirrors the Vault sample departments and is labelled by the page's demo badge.
 const demoAssignments: StaffAssignment[] = [
@@ -58,7 +63,9 @@ const passwordForm = ref<InstanceType<typeof ChangePassword> | null>(null);
 const notice = ref('');
 function passwordChanged() {
   passwordOpen.value = false;
-  notice.value = t('passwordChanged');
+  // Auth ends every session after a real change, so the shell returns to sign-in.
+  if (props.demo) notice.value = t('passwordChanged');
+  else emit('passwordChanged');
 }
 function granted(assignment: StaffAssignment) {
   return permissions.filter(([field]) => assignment[field] === true).map(([, key]) => t(key));

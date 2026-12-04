@@ -166,7 +166,8 @@ export interface TransferOffer {
   fromEmail: string;
   requestedByEmail: string;
   expiresAt: string;
-  accounts: { name: string; departmentName: string }[];
+  /** The accounts that would move; acceptance sends their IDs back. */
+  accounts: { id: string; name: string; departmentName: string }[];
   notMovable: number;
 }
 export function parseOffers(data: unknown): TransferOffer[] {
@@ -186,8 +187,13 @@ export function parseOffers(data: unknown): TransferOffer[] {
       raw.accounts.length > 1000 ||
       !raw.accounts.every(
         (a: Record<string, unknown>) =>
-          a && typeof a.name === 'string' && typeof a.departmentName === 'string',
-      )
+          a &&
+          typeof a.id === 'string' &&
+          uuid.test(a.id) &&
+          typeof a.name === 'string' &&
+          typeof a.departmentName === 'string',
+      ) ||
+      new Set(raw.accounts.map((a: { id: string }) => a.id)).size !== raw.accounts.length
     )
       throw new VaultRequestError('INVALID_RESPONSE');
     return {
@@ -195,7 +201,8 @@ export function parseOffers(data: unknown): TransferOffer[] {
       fromEmail: raw.fromEmail,
       requestedByEmail: raw.requestedByEmail,
       expiresAt: raw.expiresAt,
-      accounts: raw.accounts.map((a: { name: string; departmentName: string }) => ({
+      accounts: raw.accounts.map((a: { id: string; name: string; departmentName: string }) => ({
+        id: a.id,
         name: a.name,
         departmentName: a.departmentName,
       })),

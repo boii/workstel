@@ -111,18 +111,22 @@ test('offer parser keeps only the fields the recipient needs and rejects malform
     fromEmail: 'leaver@example.com',
     requestedByEmail: 'dev@example.com',
     expiresAt: '2026-12-12T00:00:00Z',
-    accounts: [{ name: 'Booking extranet', departmentName: 'Front Office', ownerId: 'x' }],
+    accounts: [{ id, name: 'Booking extranet', departmentName: 'Front Office', ownerId: 'x' }],
     notMovable: 1,
     extra: 'dropped',
   };
   const [parsed] = parseOffers([offer]);
-  assert.deepEqual(parsed.accounts, [{ name: 'Booking extranet', departmentName: 'Front Office' }]);
+  assert.deepEqual(parsed.accounts, [
+    { id, name: 'Booking extranet', departmentName: 'Front Office' },
+  ]);
   assert.equal('extra' in parsed, false);
   for (const broken of [
     { ...offer, id: 'not-a-uuid' },
     { ...offer, expiresAt: 'soon' },
     { ...offer, notMovable: -1 },
-    { ...offer, accounts: [{ name: 1 }] },
+    { ...offer, accounts: [{ id, name: 1, departmentName: 'Front Office' }] },
+    { ...offer, accounts: [{ name: 'Booking extranet', departmentName: 'Front Office' }] },
+    { ...offer, accounts: [offer.accounts[0], offer.accounts[0]] },
   ])
     assert.throws(() => parseOffers([broken]));
   assert.throws(() => parseOffers({}));

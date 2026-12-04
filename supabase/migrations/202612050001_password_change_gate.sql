@@ -7,10 +7,35 @@ begin;
 --  2. a PostgREST pre-request check refuses every other user-token request except the few the
 --     sign-in shell needs to show the change-password screen.
 -- Changing the password through the workstel-users function clears the flag and restores access.
+-- Auth revokes every session when the password changes, but access tokens it already issued stay
+-- valid until they expire. The change time is recorded, and any token issued before it counts as
+-- replaced: it gets nothing, so a token from the temporary-password session cannot come back.
 
+alter table workstel_private.user_flags add column password_changed_at timestamptz;
+
+-- Same as 202611040007, and clearing the flag (a password change) records when it happened.
+create or replace function public.workstel_user_admin_flag(p_user_id uuid,p_must_change boolean)
+returns void language sql security definer set search_path='' as $$
+ insert into workstel_private.user_flags(user_id,must_change_password,password_changed_at)
+ values(p_user_id,p_must_change,case when not p_must_change then clock_timestamp() end)
+ on conflict (user_id) do update set must_change_password=excluded.must_change_password,
+  password_changed_at=case when excluded.must_change_password then workstel_private.user_flags.password_changed_at else clock_timestamp() end,
+  updated_at=clock_timestamp() $$;
+
+-- True when the request's access token was issued before the caller's last password change.
+-- PostgREST sets request.jwt.claims; a token without iat counts as old.
+create function workstel_private.session_replaced()
+returns boolean language sql stable security definer set search_path=''
+as $$ select coalesce((select f.password_changed_at is not null
+  and coalesce((nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'iat')::numeric,0)<extract(epoch from f.password_changed_at)
+ from workstel_private.user_flags f where f.user_id=auth.uid()),false) $$;
+revoke all on function workstel_private.session_replaced() from public,anon,authenticated;
+
+-- A pending change, or for the caller, a token from before the last change.
 create function workstel_private.password_change_pending(p_user uuid)
 returns boolean language sql stable security definer set search_path=''
-as $$ select coalesce((select f.must_change_password from workstel_private.user_flags f where f.user_id=p_user),false) $$;
+as $$ select (p_user=auth.uid() and workstel_private.session_replaced())
+ or coalesce((select f.must_change_password from workstel_private.user_flags f where f.user_id=p_user),false) $$;
 revoke all on function workstel_private.password_change_pending(uuid) from public,anon,authenticated;
 
 -- Same as 202611040006 plus the pending-password check.
@@ -120,7 +145,12 @@ end$$;
 create function public.workstel_pre_request()
 returns void language plpgsql stable security definer set search_path='' as $$
 begin
- if auth.uid() is null or not workstel_private.password_change_pending(auth.uid()) then return;end if;
+ if auth.uid() is null then return;end if;
+ -- A token from before the last password change gets nothing; the user signs in again.
+ if workstel_private.session_replaced() then
+  raise exception using errcode='42501',message='SESSION_REPLACED',hint='Sign in again with the new password.';
+ end if;
+ if not workstel_private.password_change_pending(auth.uid()) then return;end if;
  if coalesce(current_setting('request.path',true),'') in (
   '/rpc/workstel_session','/rpc/workstel_module_access','/rpc/workstel_profile_get'
  ) then return;end if;

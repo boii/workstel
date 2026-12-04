@@ -22,7 +22,7 @@ test('Vault ownership moves without losing passwords, and department shares are 
   const now = () => Math.floor(Date.now() / 1000);
   try {
     await db.exec(
-      `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique,banned_until timestamptz);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;`,
+      `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique,banned_until timestamptz);create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid not null,not_after timestamptz);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;`,
     );
     for (const name of [
       '202611010001_vault_metadata',
@@ -49,6 +49,18 @@ test('Vault ownership moves without losing passwords, and department shares are 
     ];
     for (const [id, email] of people)
       await db.query('insert into auth.users values ($1,$2)', [id, email]);
+    // One live Auth session per person; tokens name it in session_id.
+    const sessions = new Map<string, string>();
+    for (const [id] of people)
+      sessions.set(
+        id,
+        (
+          await db.query<{ id: string }>(
+            'insert into auth.sessions(user_id) values ($1) returning id',
+            [id],
+          )
+        ).rows[0].id,
+      );
     await db.query("insert into public.workstel_hotels values ($1,'Hotel')", [hotel]);
     await db.query(
       "insert into public.workstel_departments(id,hotel_id,code,name) values ($1,$3,'front-office','Front Office'),($2,$3,'engineering','Engineering')",
@@ -71,6 +83,11 @@ test('Vault ownership moves without losing passwords, and department shares are 
     async function as(user: string, role = 'authenticated') {
       await db.exec('reset role');
       await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+      await db.query("select set_config('request.jwt.claims',$1,false)", [
+        user
+          ? JSON.stringify({ sub: user, role, iat: now() + 60, session_id: sessions.get(user) })
+          : '',
+      ]);
       await db.exec('set role ' + role);
       currentRole = role;
     }
@@ -257,6 +274,12 @@ test('Vault ownership moves without losing passwords, and department shares are 
             [user, blocked],
           );
         const offer = (from: string, to: string) => rpc('vault_admin_offer_transfer', [from, to]);
+        const decide = (id: unknown, accept: boolean, accounts: unknown[] | null = []) =>
+          rpc('vault_transfer_offer_decide', [
+            id,
+            accept,
+            accounts && '{' + accounts.join(',') + '}',
+          ]);
         // Transfers are for leavers: an active owner keeps their accounts.
         assert.equal((await offer(colleague, owner)).error, 'SOURCE_ACTIVE');
         await block(colleague, true);
@@ -293,16 +316,10 @@ test('Vault ownership moves without losing passwords, and department shares are 
         assert.ok(!(await visible(owner)).includes('Supplier portal'));
         await as(outsider);
         assert.deepEqual((await rpc('vault_transfer_offers')).data, []);
-        assert.equal(
-          (await rpc('vault_transfer_offer_decide', [toOutsider.data?.offerId, true])).error,
-          'OFFER_UNAVAILABLE',
-        );
+        assert.equal((await decide(toOutsider.data?.offerId, true)).error, 'OFFER_UNAVAILABLE');
         // Only the recipient decides; the developer cannot accept on their behalf.
         await as(developer);
-        assert.equal(
-          (await rpc('vault_transfer_offer_decide', [toOwner.data?.offerId, true])).error,
-          'OFFER_UNAVAILABLE',
-        );
+        assert.equal((await decide(toOwner.data?.offerId, true)).error, 'OFFER_UNAVAILABLE');
         // A recipient with a temporary password sees no offers until it is replaced.
         await as('', 'service_role');
         await rpc('workstel_user_admin_flag', [owner, true]);
@@ -320,18 +337,31 @@ test('Vault ownership moves without losing passwords, and department shares are 
           ['Booking extranet', 'Supplier portal'],
         );
         assert.equal(offers[0].notMovable, 0);
-        // Declining keeps everything where it is.
-        assert.equal(
-          (await rpc('vault_transfer_offer_decide', [offers[0].id, false])).data?.accepted,
-          false,
+        const shown = (offers[0].accounts as { id: string }[]).map((a) => a.id);
+        assert.ok(shown.includes(account));
+        // Acceptance names the accounts; without them, or with another list, nothing moves.
+        assert.equal((await decide(offers[0].id, true, null)).error, 'INVALID_INPUT');
+        assert.equal((await decide(offers[0].id, true, [account])).error, 'OFFER_CHANGED');
+        assert.equal((await decide(offers[0].id, true, [...shown, reader])).error, 'OFFER_CHANGED');
+        assert.ok(!(await visible(owner)).includes('Supplier portal'));
+        // A token whose Auth session ended cannot decide, even before it expires.
+        await superuser('delete from auth.sessions where user_id=$1', [owner]);
+        assert.equal((await decide(offers[0].id, true, shown)).error, 'SESSION_EXPIRED');
+        await superuser(
+          "insert into auth.sessions(id,user_id,not_after) values ($1,$2,now()-interval '1 minute')",
+          [sessions.get(owner), owner],
         );
+        assert.equal((await decide(offers[0].id, false)).error, 'SESSION_EXPIRED');
+        await superuser('update auth.sessions set not_after=null where user_id=$1', [owner]);
+        // Declining keeps everything where it is.
+        assert.equal((await decide(offers[0].id, false)).data?.accepted, false);
         assert.deepEqual((await rpc('vault_transfer_offers')).data, []);
         assert.ok(!(await visible(owner)).includes('Supplier portal'));
         // A new offer, accepted, moves both accounts.
         await as(developer);
         const again = await offer(colleague, owner);
         await as(owner);
-        const accepted = await rpc('vault_transfer_offer_decide', [again.data?.offerId, true]);
+        const accepted = await decide(again.data?.offerId, true, [...shown].reverse());
         assert.equal(accepted.data?.transferred, 2);
         assert.equal(accepted.data?.skipped, 0);
         assert.deepEqual(await visible(developer), []);
@@ -346,10 +376,7 @@ test('Vault ownership moves without losing passwords, and department shares are 
         const unblocked = await offer(colleague, owner);
         await block(colleague, false);
         await as(owner);
-        assert.equal(
-          (await rpc('vault_transfer_offer_decide', [unblocked.data?.offerId, true])).error,
-          'OFFER_UNAVAILABLE',
-        );
+        assert.equal((await decide(unblocked.data?.offerId, true)).error, 'OFFER_UNAVAILABLE');
         await block(colleague, true);
         await as(developer);
         const expired = await offer(colleague, owner);
@@ -359,33 +386,50 @@ test('Vault ownership moves without losing passwords, and department shares are 
         );
         await as(owner);
         assert.deepEqual((await rpc('vault_transfer_offers')).data, []);
-        assert.equal(
-          (await rpc('vault_transfer_offer_decide', [expired.data?.offerId, true])).error,
-          'OFFER_UNAVAILABLE',
-        );
+        assert.equal((await decide(expired.data?.offerId, true)).error, 'OFFER_UNAVAILABLE');
+        // The developer can withdraw an open offer.
+        await as(developer);
+        await offer(colleague, owner);
+        assert.equal((await rpc('vault_admin_cancel_offer', [colleague])).data?.cancelled, true);
+        assert.equal((await rpc('vault_admin_cancel_offer', [colleague])).data?.cancelled, false);
+        await as(owner);
+        assert.deepEqual((await rpc('vault_transfer_offers')).data, []);
       },
     );
 
     await t.test('the transfer rollback restores the previous developer transfer', async () => {
-      await db.exec('reset role');
-      await db.exec(await readFile('infra/rollback-vault-offboarding-transfer.sql', 'utf8'));
-      await as(developer);
-      // As before the fix, an active owner's accounts move at once again.
-      assert.equal(
-        (await rpc('vault_admin_transfer_accounts', [owner, colleague])).error,
-        undefined,
+      const rollback = await readFile('infra/rollback-vault-offboarding-transfer.sql', 'utf8');
+      const migration = await readFile(
+        'supabase/migrations/202612050002_vault_offboarding_transfer.sql',
+        'utf8',
       );
-      await db.exec('reset role');
-      const kept = await db.query('select 1 from workstel_private.vault_transfer_offers_backup');
-      assert.ok(kept.rows.length > 0);
-      await db.exec(
-        await readFile('supabase/migrations/202612050002_vault_offboarding_transfer.sql', 'utf8'),
-      );
-      await as(developer);
-      assert.equal(
-        (await rpc('vault_admin_offer_transfer', [owner, colleague])).error,
-        'SOURCE_ACTIVE',
-      );
+      // Twice, so a rollback after a re-apply also works.
+      for (const round of [1, 2]) {
+        await db.exec('reset role');
+        // Each rollback keeps the offers it removes, in its own batch.
+        await db.query(
+          "insert into workstel_private.vault_transfer_offers(from_user,to_user,requested_by,status) values ($1,$2,$3,'cancelled')",
+          [colleague, owner, developer],
+        );
+        await db.exec(rollback);
+        await as(developer);
+        // As before the fix, an active owner's accounts move at once again.
+        assert.equal(
+          (await rpc('vault_admin_transfer_accounts', [owner, colleague])).error,
+          undefined,
+        );
+        await db.exec('reset role');
+        const batches = await db.query(
+          'select distinct batch from workstel_private.vault_transfer_offers_backup',
+        );
+        assert.equal(batches.rows.length, round);
+        await db.exec(migration);
+        await as(developer);
+        assert.equal(
+          (await rpc('vault_admin_offer_transfer', [owner, colleague])).error,
+          'SOURCE_ACTIVE',
+        );
+      }
     });
 
     await t.test('ownership and sharing changes are audited in the Vault namespace', async () => {
@@ -395,6 +439,30 @@ test('Vault ownership moves without losing passwords, and department shares are 
           "select action,outcome from workstel_private.audit_events where action like 'vault.ownership.%' or action like 'vault.share.department%'",
         )
       ).rows.map((row) => row.action + ':' + row.outcome);
+      // Offer events carry each account's hotel and department, so Vault auditors see them.
+      const scoped = await db.query(
+        "select 1 from workstel_private.audit_events where action like 'vault.ownership.offer%' and hotel_id=$1 and department_id=$2 and resource_id=$3",
+        [hotel, frontOffice, account],
+      );
+      assert.ok(scoped.rows.length >= 4);
+      await db.query(
+        'update workstel_private.staff_access set can_audit=true where user_id=$1 and department_id=$2',
+        [reader, frontOffice],
+      );
+      await as(reader);
+      const audit = (await rpc('vault_list_audit', [hotel, frontOffice, 100])).data as {
+        action: string;
+      }[];
+      for (const action of [
+        'vault.ownership.offer',
+        'vault.ownership.offer.decline',
+        'vault.ownership.offer.accept',
+      ])
+        assert.ok(
+          audit.some((event) => event.action === action),
+          action,
+        );
+      await db.exec('reset role');
       for (const expected of [
         'vault.share.department.grant:success',
         'vault.share.department:denied',
@@ -408,6 +476,7 @@ test('Vault ownership moves without losing passwords, and department shares are 
         'vault.ownership.offer.accept:success',
         'vault.ownership.offer.accept:denied',
         'vault.ownership.offer.decide:denied',
+        'vault.ownership.offer.cancel:success',
       ])
         assert.ok(events.includes(expected), expected);
     });

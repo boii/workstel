@@ -2,17 +2,28 @@
 -- Restores the 202611040008 developer transfer: it again moves an active owner's accounts at
 -- once, without the recipient's consent, to any user with edit access in the department,
 -- including the developer. Deploy a frontend without transfer offers first. Transfers already
--- accepted are not reversed; open offers are kept in
--- workstel_private.vault_transfer_offers_backup until that table is dropped by hand.
+-- accepted are not reversed; offers are copied to workstel_private.vault_transfer_offers_backup,
+-- one batch per rollback, until that table is dropped by hand.
 begin;
-create table workstel_private.vault_transfer_offers_backup as select *,clock_timestamp() as backed_up_at from workstel_private.vault_transfer_offers;
+create table if not exists workstel_private.vault_transfer_offers_backup(
+ batch uuid not null,backed_up_at timestamptz not null,
+ id uuid not null,from_user uuid not null,to_user uuid not null,requested_by uuid not null,
+ created_at timestamptz not null,expires_at timestamptz not null,status text not null,decided_at timestamptz,
+ primary key(batch,id)
+);
 alter table workstel_private.vault_transfer_offers_backup enable row level security;
 revoke all on workstel_private.vault_transfer_offers_backup from public,anon,authenticated;
+insert into workstel_private.vault_transfer_offers_backup(batch,backed_up_at,id,from_user,to_user,requested_by,created_at,expires_at,status,decided_at)
+select b.batch,clock_timestamp(),o.id,o.from_user,o.to_user,o.requested_by,o.created_at,o.expires_at,o.status,o.decided_at
+from workstel_private.vault_transfer_offers o cross join (select gen_random_uuid() as batch) b;
 drop function public.vault_admin_offer_transfer(uuid,uuid);
 drop function public.vault_admin_cancel_offer(uuid);
 drop function public.vault_transfer_offers();
-drop function public.vault_transfer_offer_decide(uuid,boolean);
+drop function public.vault_transfer_offer_decide(uuid,boolean,uuid[]);
 drop function workstel_private.vault_offer_refusal(uuid,uuid,uuid);
+drop function workstel_private.vault_offer_audit(uuid,uuid,uuid,text,text);
+drop function workstel_private.vault_offer_movable(uuid,uuid);
+drop function workstel_private.session_active();
 drop table workstel_private.vault_transfer_offers;
 create or replace function public.vault_admin_owned_accounts(p_user_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$

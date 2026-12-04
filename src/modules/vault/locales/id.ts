@@ -172,4 +172,6 @@ export default {
   offerAccepted: 'Akun yang dipindahkan kepada Anda:',
   offerDeclined: 'Tawaran ditolak.',
   offerUnavailable: 'Tawaran ini sudah tidak tersedia.',
+  offerChanged: 'Akun dalam tawaran ini berubah. Periksa daftarnya lagi sebelum menerima.',
+  offerSessionExpired: 'Sesi Anda berakhir. Masuk lagi untuk memutuskan tawaran ini.',
 } satisfies Record<keyof typeof en, string>;

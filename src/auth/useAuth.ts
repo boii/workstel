@@ -19,7 +19,9 @@ export function useAuth() {
   const authenticated = ref(false),
     restoring = ref(!runtime.demo && runtime.configured),
     busy = ref(false),
-    failure = ref<'authFailed' | 'authUnavailable' | 'accessDenied' | null>(null),
+    failure = ref<
+      'authFailed' | 'authUnavailable' | 'accessDenied' | 'passwordChangedSignIn' | null
+    >(null),
     email = ref(''),
     vaultReady = ref(false),
     googleEnabled = ref(false),
@@ -215,13 +217,9 @@ export function useAuth() {
     if (current !== generation) return;
     moduleAccess.value = modules.error ? noModuleAccess : parseModuleAccess(modules.data);
   }
-  /** Re-check the whole session, for example after a temporary password was replaced. */
-  async function refresh() {
-    if (runtime.demo || !runtime.configured) return;
-    const { data } = await getSupabase().auth.getSession();
-    await synchronize(data.session);
-  }
-  async function signOut() {
+  /** Ends the local session. `notice` is shown on the sign-in page afterwards, for example
+   * after a password change, which makes Auth end every session of the account. */
+  async function signOut(notice?: 'passwordChangedSignIn') {
     ++generation;
     authenticated.value = false;
     attendanceOnly.value = false;
@@ -231,8 +229,9 @@ export function useAuth() {
     moduleAccess.value = noModuleAccess;
     try {
       if (runtime.configured) await getSupabase().auth.signOut({ scope: 'local' });
+      if (notice) failure.value = notice;
     } catch {
-      failure.value = 'authFailed';
+      failure.value = notice ?? 'authFailed';
     }
   }
   onScopeDispose(() => {
@@ -249,7 +248,6 @@ export function useAuth() {
     assignments,
     moduleAccess,
     reloadModuleAccess,
-    refresh,
     vaultReady,
     googleEnabled,
     emailEnabled,

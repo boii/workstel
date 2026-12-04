@@ -47,9 +47,13 @@ test('a pending password change closes every grant on the server until it is don
     await db.query('insert into workstel_private.platform_admins(user_id) values ($1)', [
       developer,
     ]);
-    async function as(user: string, role = 'authenticated', path = '') {
+    // Tokens are issued "now" unless a test passes an older issue time.
+    async function as(user: string, role = 'authenticated', path = '', iat = now() + 60) {
       await db.exec('reset role');
       await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+      await db.query("select set_config('request.jwt.claims',$1,false)", [
+        user ? JSON.stringify({ sub: user, role, iat }) : '',
+      ]);
       await db.query("select set_config('request.path',$1,false)", [path]);
       await db.exec('set role ' + role);
     }
@@ -71,8 +75,8 @@ test('a pending password change closes every grant on the server until it is don
       await as('', 'service_role');
       await rpc('workstel_user_admin_flag', [user, pending]);
     }
-    async function preRequest(user: string, path: string) {
-      await as(user, user ? 'authenticated' : 'anon', path);
+    async function preRequest(user: string, path: string, iat?: number) {
+      await as(user, user ? 'authenticated' : 'anon', path, iat);
       await db.query('select public.workstel_pre_request()');
     }
     await as(staff);
@@ -154,6 +158,22 @@ test('a pending password change closes every grant on the server until it is don
     await t.test('changing the password restores every grant', async () => {
       await flag(staff, false);
       await flag(developer, false);
+      await usable();
+    });
+
+    await t.test('tokens issued before the change are refused afterwards', async () => {
+      // Auth ends the sessions, but their access tokens stay valid until they expire.
+      const stale = now() - 3600;
+      for (const path of ['/rpc/workstel_session', '/rpc/vehicle_list_units'])
+        await assert.rejects(preRequest(staff, path, stale), /SESSION_REPLACED/, path);
+      await as(staff, 'authenticated', '', stale);
+      assert.equal((await rpc('vehicle_list_units', [hotel])).error, 'ACCESS_DENIED');
+      assert.equal((await rpc('casual_attendance_self_status')).error, 'ACCESS_DENIED');
+      assert.equal((await saveProfile()).error, 'ACCESS_DENIED');
+      await as(developer, 'authenticated', '', stale);
+      assert.equal((await rpc('workstel_admin_list_users')).error, 'ACCESS_DENIED');
+      assert.equal((await rpc('workstel_module_access')).meta?.platformAdmin, false);
+      // A token from the new sign-in works.
       await usable();
     });
 

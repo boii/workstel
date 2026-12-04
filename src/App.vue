@@ -356,9 +356,10 @@ const isDeveloper = computed(() => runtime.demo || auth.moduleAccess.value.platf
 const mustChangePassword = computed(
   () => !runtime.demo && auth.moduleAccess.value.mustChangePassword,
 );
-async function passwordChanged() {
-  // Access was closed while the password was temporary, so the whole session is re-checked.
-  await auth.refresh();
+/** Auth ends every session of the account when its password changes, and the server refuses
+ * older tokens, so the user signs in again with the new password. */
+function passwordChanged() {
+  endSession('passwordChangedSignIn');
 }
 function toggleFavorite(id: string) {
   favorites.value = favorites.value.includes(id)
@@ -385,7 +386,10 @@ function addTask() {
   nav('My tasks');
 }
 function logout() {
-  if (!runtime.demo) void auth.signOut();
+  endSession();
+}
+function endSession(signInNotice?: 'passwordChangedSignIn') {
+  if (!runtime.demo) void auth.signOut(signInNotice);
   session.value = false;
   void router.replace('/');
 
@@ -523,10 +527,11 @@ function logout() {
           >
           <v-alert
             v-if="!runtime.demo && (auth.failure.value || !runtime.configured)"
-            type="info"
+            :type="auth.failure.value === 'passwordChangedSignIn' ? 'success' : 'info'"
             variant="tonal"
             density="compact"
             class="mt-4"
+            role="status"
             >{{ t(auth.failure.value || 'authUnavailable') }}</v-alert
           >
           <!-- Google comes first; email sign-in folds behind a link while Google is available,
@@ -535,7 +540,11 @@ function logout() {
             v-if="!runtime.demo && runtime.configured && auth.emailEnabled.value"
             :label="t('passwordSignIn')"
             icon="mdi-email-outline"
-            :filled="!auth.googleEnabled.value || auth.failure.value === 'authFailed'"
+            :filled="
+              !auth.googleEnabled.value ||
+              auth.failure.value === 'authFailed' ||
+              auth.failure.value === 'passwordChangedSignIn'
+            "
             :reset-key="false"
             ><PasswordSignIn
               :busy="auth.busy.value"
@@ -939,6 +948,7 @@ function logout() {
             :switchable-modules="switchableModules"
             @modules-changed="auth.reloadModuleAccess()"
             @sign-out="logout"
+            @password-changed="passwordChanged"
             @open-shortcuts="shortcutsOpen = true"
           />
           <!-- ModulePage inside renders the heading, as module pages do. -->

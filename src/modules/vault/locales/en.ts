@@ -169,4 +169,6 @@ export default {
   offerAccepted: 'Accounts transferred to you:',
   offerDeclined: 'Offer declined.',
   offerUnavailable: 'This offer is no longer available.',
+  offerChanged: 'The accounts in this offer changed. Review the list again before accepting.',
+  offerSessionExpired: 'Your session ended. Sign in again to decide on this offer.',
 } as const;
