@@ -626,3 +626,22 @@ GitHub Actions remains blocked by the account billing lock, so CI did not run. L
 Commit becbacf (frontend only, no migration): when the chosen service is due more than 7 days ahead, the service form shows when it is next due and when it was last recorded, and requires a reason in Notes; after saving, the notice names the next due day. A technician could otherwise record a routine service again right after doing it with no sign it was already done. The server does not enforce this.
 
 GitHub Actions remains blocked by the account billing lock, so CI did not run. Lint, tests (209) and `npm run build:production` passed locally. The change was checked in demo mode: recording a routine service due in 10 days showed the warning, was refused without notes, and with a reason saved with "Service saved: normal. Routine service next due 23 Feb 2027."; no console errors appeared. The bundle was published through Wrangler Direct Upload to https://9d8e7702.workstel.pages.dev/ (production https://workstel.pages.dev/). `scripts/verify-pages-deployment.mjs` passed with production entry asset `index-DtvLIozr.js`, and production serves the AC Care chunk `ModuleListPage-CC9GstGP.js`. The signed-in production pages were not opened.
+
+## Security fixes from the 5 December 2026 review — pending
+
+Status: waiting for review; the migrations are **not applied** and the frontend is **not deployed**. Both wait for the owner's approval and are carried out by DevOps.
+
+Maat's review of `main` found two critical issues. The fixes:
+
+- **Temporary passwords are enforced on the server.** Migration `202612050001_password_change_gate.sql` makes the shared permission helpers deny while a password change is pending and registers the PostgREST pre-request check `public.workstel_pre_request` (see SESSION_AUTH.md, "Temporary passwords"). The Vault secret path through `workstel-vault` is covered by `account_allowed_for`, and `workstel-users` developer actions by `is_platform_admin`. The frontend now also shows the change-password screen to attendance-only accounts.
+- **Developer Vault transfers are offboarding-only.** Migration `202612050002_vault_offboarding_transfer.sql` makes `vault_admin_transfer_accounts` refuse an owner who is not blocked (`SOURCE_ACTIVE`), the developer as recipient (`SELF_ACTION`) and a blocked recipient (`RECIPIENT_UNAVAILABLE`), and audits every refusal. Manage user shows the transfer only for blocked users and no longer lists the developer as a recipient.
+
+Apply in this order:
+
+1. `bash infra/apply-security-fixes.sh /path/to/supabase/migrations` takes a restricted backup and applies both migrations through the ledger. It stops if `authenticator` already has a different `pgrst.db_pre_request`.
+2. Confirm PostgREST loaded the check: `select rolconfig from pg_roles where rolname='authenticator'` lists `pgrst.db_pre_request=public.workstel_pre_request`. Then reset the password of a test account and, with its token, `POST /rest/v1/rpc/vehicle_list_units` must answer HTTP 403 with `PASSWORD_CHANGE_REQUIRED`, while `POST /rest/v1/rpc/workstel_module_access` answers 200 with `mustChangePassword: true`. An answer of 200 with `{"error":"ACCESS_DENIED"}` means the helpers work but PostgREST has not loaded the check; it needs a configuration reload or a restart of the PostgREST container.
+3. Deploy the frontend from this commit. The old frontend keeps working with the new server; it only shows the generic error for the new transfer refusals.
+
+Rollback: `infra/rollback-password-change-gate.sql` and `infra/rollback-vault-offboarding-transfer.sql` restore the previous definitions and remove the pre-request check; both are tested, including re-applying the migration afterwards.
+
+Local verification: tests (220) cover the gate for module, Vault, Vault secret and developer access, the pre-request allowlist, restoration after the password change, the offboarding refusals and both rollbacks. Format, lint, module and style checks, type checks and the Vite build passed. Not verified: the hotel PostgREST version and its in-database configuration, real sign-in with a temporary password, and the Users dialog in a browser.

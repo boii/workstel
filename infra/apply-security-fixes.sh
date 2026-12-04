@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Apply the 5 December 2026 security fixes to the existing hotel stack: the server-side
+# temporary-password gate (202612050001) and offboarding-only Vault transfers (202612050002).
+# Rollback: infra/rollback-password-change-gate.sql and infra/rollback-vault-offboarding-transfer.sql.
+set -euo pipefail
+umask 077
+migrations_dir="${1:?Usage: bash apply-security-fixes.sh /path/to/supabase/migrations}"
+files=(202612050001_password_change_gate.sql 202612050002_vault_offboarding_transfer.sql)
+for file in "${files[@]}"; do
+  [[ -f "$migrations_dir/$file" ]] || { printf 'ERROR: Missing migration %s.\n' "$file" >&2; exit 1; }
+done
+psql_query() { docker exec -u postgres workstel-db psql -X -At --dbname=postgres --set=ON_ERROR_STOP=1 -c "$1"; }
+[[ "$(psql_query "select count(*) from workstel_private.schema_migrations where version in ('202611040007','202611040008');")" == 2 ]] \
+  || { printf 'ERROR: Migrations 202611040007 and 202611040008 are required first.\n' >&2; exit 1; }
+# Another PostgREST pre-request function must be combined by hand; the migration also refuses it.
+existing="$(psql_query "select coalesce(string_agg(c,','),'') from pg_db_role_setting s join pg_roles r on r.oid=s.setrole, unnest(s.setconfig) c where r.rolname='authenticator' and c like 'pgrst.db_pre_request=%' and c<>'pgrst.db_pre_request=public.workstel_pre_request';")"
+[[ -z "$existing" ]] || { printf 'ERROR: authenticator already has %s. Combine it with public.workstel_pre_request first.\n' "$existing" >&2; exit 1; }
+if [[ "$(psql_query "select count(*) from workstel_private.schema_migrations where version in ('202612050001','202612050002');")" == 2 ]]; then
+  printf 'Security fixes are already installed. Nothing to do.\n'
+  exit 0
+fi
+install -d -m 700 /opt/workstel/backups
+backup="/opt/workstel/backups/pre-security-fixes-$(date -u +%Y%m%dT%H%M%SZ).dump"
+docker exec -u postgres workstel-db pg_dump --dbname=postgres --format=custom > "$backup"
+test -s "$backup"
+docker exec -i -u postgres workstel-db pg_restore --list < "$backup" > /dev/null
+printf 'Restricted local backup created: %s\n' "$backup"
+for file in "${files[@]}"; do
+  version="${file%%_*}"
+  if [[ "$(psql_query "select count(*) from workstel_private.schema_migrations where version='$version';")" == 1 ]]; then
+    printf 'Skipping already applied %s.\n' "$file"
+    continue
+  fi
+  docker exec -i -u postgres workstel-db psql -X --set=ON_ERROR_STOP=1 --dbname=postgres < "$migrations_dir/$file"
+  printf 'Applied %s.\n' "$file"
+done
+printf 'Installed. Verify that PostgREST loaded the pre-request check (docs/DEPLOYMENT.md, "Security fixes").\n'
