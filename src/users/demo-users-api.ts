@@ -127,6 +127,10 @@ export function createDemoUsersApi(): UsersApi {
     },
     async transferVaultAccounts(fromUserId, toUserId) {
       const target = find(toUserId);
+      // Mirrors the server: only a blocked leaver's accounts move, never to yourself.
+      if (toUserId === demoSelf) throw new ModuleRequestError('SELF_ACTION');
+      if (!find(fromUserId).blocked) throw new ModuleRequestError('SOURCE_ACTIVE');
+      if (target.blocked) throw new ModuleRequestError('RECIPIENT_UNAVAILABLE');
       const result = {
         transferred: 0,
         skipped: [] as { id: string; name: string; departmentName: string }[],

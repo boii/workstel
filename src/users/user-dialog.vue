@@ -72,7 +72,7 @@ watch(
 );
 const targets = computed(() =>
   props.users
-    .filter((u) => u.id !== props.user?.id && !u.blocked)
+    .filter((u) => u.id !== props.user?.id && u.id !== props.selfId && !u.blocked)
     .map((u) => ({ value: u.id, title: u.email })),
 );
 async function transferVault() {
@@ -373,7 +373,17 @@ async function confirmAction() {
             </li>
           </ul>
           <p class="user-note">{{ t('userVaultTransferHint') }}</p>
-          <div class="user-vault-transfer">
+          <!-- Transfers are for leavers: the server refuses them while the owner can sign in. -->
+          <p
+            v-if="!props.user?.blocked"
+            class="user-note"
+          >
+            {{ t('userVaultBlockFirst') }}
+          </p>
+          <div
+            v-else
+            class="user-vault-transfer"
+          >
             <v-select
               v-model="vaultTarget"
               :items="targets"

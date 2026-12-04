@@ -307,6 +307,8 @@ export const english = {
   userVaultConfirmBody:
     'Ownership moves to the selected user, who can then edit, share and archive them.',
   userVaultMore: 'more',
+  userVaultBlockFirst: 'Block this user before transferring their Vault accounts.',
+  userVaultRecipientUnavailable: 'Choose an active user who is not blocked.',
 } as const;
 export type English = typeof english;
 export type MessageKey = keyof typeof english;
@@ -621,6 +623,8 @@ export const indonesian: Record<MessageKey, string> = {
   userVaultConfirmBody:
     'Kepemilikan pindah ke user yang dipilih, yang kemudian bisa mengubah, membagikan, dan mengarsipkannya.',
   userVaultMore: 'lainnya',
+  userVaultBlockFirst: 'Blokir user ini sebelum memindahkan akun Vault-nya.',
+  userVaultRecipientUnavailable: 'Pilih user aktif yang tidak diblokir.',
 };
 export type Locale = 'en' | 'id';
 const saved = (() => {

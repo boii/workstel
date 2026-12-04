@@ -22,7 +22,7 @@ test('Vault ownership moves without losing passwords, and department shares are 
   const now = () => Math.floor(Date.now() / 1000);
   try {
     await db.exec(
-      `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;`,
+      `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique,banned_until timestamptz);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;`,
     );
     for (const name of [
       '202611010001_vault_metadata',
@@ -33,7 +33,10 @@ test('Vault ownership moves without losing passwords, and department shares are 
       '202611030001_module_audit_isolation',
       '202611040001_module_access',
       '202611040006_module_switch',
+      '202611040007_user_admin',
       '202611040008_vault_ownership',
+      '202612050001_password_change_gate',
+      '202612050002_vault_offboarding_transfer',
     ])
       await db.exec(await readFile('supabase/migrations/' + name + '.sql', 'utf8'));
     const people: [string, string][] = [
@@ -242,6 +245,41 @@ test('Vault ownership moves without losing passwords, and department shares are 
           owned.map((row) => row.name),
           ['Booking extranet', 'Supplier portal'],
         );
+        // Transfers are for leavers: an active owner keeps their accounts.
+        assert.equal(
+          (await rpc('vault_admin_transfer_accounts', [colleague, owner])).error,
+          'SOURCE_ACTIVE',
+        );
+        const block = async (user: string, blocked: boolean) => {
+          await db.exec('reset role');
+          await db.query(
+            "update auth.users set banned_until=case when $2 then now()+interval '100 years' end where id=$1",
+            [user, blocked],
+          );
+          await db.exec('set role ' + currentRole);
+        };
+        await block(colleague, true);
+        // A developer who can edit in Front Office still cannot take the accounts themselves.
+        await db.exec('reset role');
+        await membership(developer, frontOffice, true);
+        await db.exec('set role ' + currentRole);
+        assert.equal(
+          (await rpc('vault_admin_transfer_accounts', [colleague, developer])).error,
+          'SELF_ACTION',
+        );
+        await db.exec('reset role');
+        await db.query(
+          'delete from workstel_private.staff_access where user_id=$1 and department_id=$2',
+          [developer, frontOffice],
+        );
+        await db.exec('set role ' + currentRole);
+        // A blocked recipient cannot receive them either.
+        await block(owner, true);
+        assert.equal(
+          (await rpc('vault_admin_transfer_accounts', [colleague, owner])).error,
+          'RECIPIENT_UNAVAILABLE',
+        );
+        await block(owner, false);
         // The outsider cannot write in Front Office, so nothing moves and both are reported.
         const refused = await rpc('vault_admin_transfer_accounts', [colleague, outsider]);
         assert.equal(refused.data?.transferred, 0);
@@ -257,6 +295,26 @@ test('Vault ownership moves without losing passwords, and department shares are 
         );
       },
     );
+
+    await t.test('the transfer rollback restores the previous developer transfer', async () => {
+      await db.exec('reset role');
+      await db.exec(await readFile('infra/rollback-vault-offboarding-transfer.sql', 'utf8'));
+      await as(developer);
+      // As before the fix, an active owner's accounts can be moved again.
+      assert.equal(
+        (await rpc('vault_admin_transfer_accounts', [owner, colleague])).error,
+        undefined,
+      );
+      await db.exec('reset role');
+      await db.exec(
+        await readFile('supabase/migrations/202612050002_vault_offboarding_transfer.sql', 'utf8'),
+      );
+      await as(developer);
+      assert.equal(
+        (await rpc('vault_admin_transfer_accounts', [owner, colleague])).error,
+        'SOURCE_ACTIVE',
+      );
+    });
 
     await t.test('ownership and sharing changes are audited in the Vault namespace', async () => {
       await db.exec('reset role');

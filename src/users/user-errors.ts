@@ -9,6 +9,8 @@ const keys: Record<string, MessageKey> = {
   ACCESS_DENIED: 'userErrorDenied',
   WEAK_PASSWORD: 'passwordWeak',
   REAUTH_REQUIRED: 'passwordReauth',
+  SOURCE_ACTIVE: 'userVaultBlockFirst',
+  RECIPIENT_UNAVAILABLE: 'userVaultRecipientUnavailable',
 };
 /** Safe, localized message key for a user-administration failure. */
 export function userErrorKey(error: unknown): MessageKey {
