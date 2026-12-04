@@ -353,7 +353,10 @@ const switchableModules = modules.filter((m) => m.access === 'module-grants');
 const isDeveloper = computed(() => runtime.demo || auth.moduleAccess.value.platformAdmin);
 // A temporary password must be replaced before the workspace opens (production only).
 const mustChangePassword = computed(
-  () => session.value && !runtime.demo && auth.moduleAccess.value.mustChangePassword,
+  () =>
+    (session.value || auth.attendanceOnly.value) &&
+    !runtime.demo &&
+    auth.moduleAccess.value.mustChangePassword,
 );
 async function passwordChanged() {
   await auth.reloadModuleAccess();
@@ -411,6 +414,27 @@ function logout() {
         :aria-label="t('loading')"
       />
     </v-main>
+    <main
+      v-else-if="mustChangePassword"
+      class="login-main"
+    >
+      <v-card class="login-panel">
+        <span
+          class="wordmark"
+          aria-label="Workstel"
+        >
+          <v-icon icon="mdi-office-building-outline" />Workstel<span>.</span>
+        </span>
+        <h1 class="mt-6">{{ t('changePasswordTitle') }}</h1>
+        <p class="mb-2">{{ auth.email.value }}</p>
+        <ChangePassword
+          :demo="runtime.demo"
+          required
+          @changed="passwordChanged"
+          @sign-in-again="logout"
+        />
+      </v-card>
+    </main>
     <template v-else-if="!runtime.demo && auth.attendanceOnly.value"
       ><header class="login-header">
         <span
@@ -536,27 +560,6 @@ function logout() {
         <p class="login-support">{{ t('support') }}</p>
       </main></template
     >
-    <main
-      v-else-if="mustChangePassword"
-      class="login-main"
-    >
-      <v-card class="login-panel">
-        <span
-          class="wordmark"
-          aria-label="Workstel"
-        >
-          <v-icon icon="mdi-office-building-outline" />Workstel<span>.</span>
-        </span>
-        <h1 class="mt-6">{{ t('changePasswordTitle') }}</h1>
-        <p class="mb-2">{{ auth.email.value }}</p>
-        <ChangePassword
-          :demo="runtime.demo"
-          required
-          @changed="passwordChanged"
-          @sign-in-again="logout"
-        />
-      </v-card>
-    </main>
     <template v-else
       ><v-app-bar
         :height="headerHeight"

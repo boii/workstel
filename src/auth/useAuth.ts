@@ -59,6 +59,8 @@ export function useAuth() {
       if (!Array.isArray(data?.data) || !data.data.length) {
         authenticated.value = false;
         assignments.value = [];
+        // Casual workers can also hold a temporary password that must be replaced first.
+        moduleAccess.value = modules.error ? noModuleAccess : parseModuleAccess(modules.data);
         // Casual workers have no workspace; they may still link to or use self check-in.
         // Servers without that migration answer with an error and keep access denied.
         const self = await client.rpc('casual_attendance_self_status');
@@ -200,7 +202,8 @@ export function useAuth() {
   }
   /** Re-read module switches and grants, for example after a developer switches a module. */
   async function reloadModuleAccess() {
-    if (runtime.demo || !authenticated.value) return;
+    // Attendance-only accounts reload too, to leave the change-password screen.
+    if (runtime.demo || (!authenticated.value && !attendanceOnly.value)) return;
     const current = generation;
     const modules = await getSupabase().rpc('workstel_module_access');
     if (current !== generation) return;
