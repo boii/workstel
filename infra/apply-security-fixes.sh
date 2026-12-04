@@ -12,7 +12,7 @@ done
 psql_query() { docker exec -u postgres workstel-db psql -X -At --dbname=postgres --set=ON_ERROR_STOP=1 -c "$1"; }
 [[ "$(psql_query "select count(*) from workstel_private.schema_migrations where version in ('202611040007','202611040008','202611050002');")" == 3 ]] \
   || { printf 'ERROR: Migrations 202611040007, 202611040008 and 202611050002 are required first.\n' >&2; exit 1; }
-# Transfer decisions check the caller's Auth session, so the migration role must read it.
+# The gate and transfer decisions check the caller's Auth session, so the migration role must read it.
 [[ "$(psql_query "select case when to_regclass('auth.sessions') is null then false else has_table_privilege('auth.sessions','select') end;")" == t ]] \
   || { printf 'ERROR: auth.sessions is missing or not readable by the migration role.\n' >&2; exit 1; }
 # Another PostgREST pre-request function must be combined by hand; the migration also refuses it.

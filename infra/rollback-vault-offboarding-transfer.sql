@@ -21,9 +21,9 @@ drop function public.vault_admin_cancel_offer(uuid);
 drop function public.vault_transfer_offers();
 drop function public.vault_transfer_offer_decide(uuid,boolean,uuid[]);
 drop function workstel_private.vault_offer_refusal(uuid,uuid,uuid);
-drop function workstel_private.vault_offer_audit(uuid,uuid,uuid,text,text);
+drop function workstel_private.vault_offer_audit(uuid,uuid,uuid,text,text,uuid[]);
+drop function workstel_private.user_blocked(uuid);
 drop function workstel_private.vault_offer_movable(uuid,uuid);
-drop function workstel_private.session_active();
 drop table workstel_private.vault_transfer_offers;
 create or replace function public.vault_admin_owned_accounts(p_user_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$

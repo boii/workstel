@@ -39,32 +39,27 @@ begin
 end$$;
 revoke all on function workstel_private.vault_offer_refusal(uuid,uuid,uuid) from public,anon,authenticated;
 
--- One audit event per account the leaver owns, carrying its hotel and department; one event
--- without a scope when they own none.
-create function workstel_private.vault_offer_audit(p_actor uuid,p_from uuid,p_target uuid,p_action text,p_outcome text)
+-- One audit event per account the leaver owns (or per listed account), carrying its hotel and
+-- department; one event without a scope when there is none.
+create function workstel_private.vault_offer_audit(p_actor uuid,p_from uuid,p_target uuid,p_action text,p_outcome text,p_accounts uuid[] default null)
 returns void language plpgsql security definer set search_path='' as $$
 begin
  insert into workstel_private.audit_events(actor_id,hotel_id,department_id,resource_id,action,outcome,target_user_id)
- select p_actor,v.hotel_id,v.department_id,v.id,p_action,p_outcome,p_target from public.vault_accounts v where v.owner_id=p_from;
+ select p_actor,v.hotel_id,v.department_id,v.id,p_action,p_outcome,p_target from public.vault_accounts v
+ where case when p_accounts is null then v.owner_id=p_from else v.id=any(p_accounts) end;
  if not found then
   insert into workstel_private.audit_events(actor_id,resource_id,action,outcome,target_user_id) values(p_actor,p_from,p_action,p_outcome,p_target);
  end if;
 end$$;
-revoke all on function workstel_private.vault_offer_audit(uuid,uuid,uuid,text,text) from public,anon,authenticated;
+revoke all on function workstel_private.vault_offer_audit(uuid,uuid,uuid,text,text,uuid[]) from public,anon,authenticated;
 
--- Whether the request's Auth session still exists. Auth deletes sessions on sign-out, password
--- changes and blocks, while access tokens it already issued stay valid until they expire. Fails
--- closed when the token names no session, or the session table is missing or unreadable.
-create function workstel_private.session_active()
+-- Whether p_user is blocked. Auth's block keeps existing sessions, so offers check it themselves.
+create function workstel_private.user_blocked(p_user uuid)
 returns boolean language plpgsql stable security definer set search_path='' as $$
-declare claimed text:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'session_id';
 begin
- if claimed is null or auth.uid() is null then return false;end if;
- return exists(select 1 from auth.sessions s where s.id::text=claimed and s.user_id=auth.uid()
-  and (s.not_after is null or s.not_after>now()));
-exception when others then return false;
+ return exists(select 1 from auth.users u where u.id=p_user and u.banned_until>now());
 end$$;
-revoke all on function workstel_private.session_active() from public,anon,authenticated;
+revoke all on function workstel_private.user_blocked(uuid) from public,anon,authenticated;
 
 -- The accounts p_to would receive from p_from: owned by the leaver and editable by p_to.
 create function workstel_private.vault_offer_movable(p_from uuid,p_to uuid)
@@ -137,7 +132,8 @@ create function public.vault_transfer_offers()
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
- if auth.uid() is null or workstel_private.password_change_pending(auth.uid()) then return jsonb_build_object('error','ACCESS_DENIED');end if;
+ if auth.uid() is null or workstel_private.password_change_pending(auth.uid())
+  or workstel_private.user_blocked(auth.uid()) then return jsonb_build_object('error','ACCESS_DENIED');end if;
  select coalesce(jsonb_agg(jsonb_build_object(
    'id',o.id,'fromEmail',f.email,'requestedByEmail',r.email,'expiresAt',o.expires_at,
    'accounts',coalesce((select jsonb_agg(jsonb_build_object('id',v.id,'name',v.name,'departmentName',d.name) order by lower(v.name),v.id)
@@ -150,7 +146,8 @@ begin
  return jsonb_build_object('data',result);
 end$$;
 
--- The recipient accepts or declines. Acceptance needs a live session and the exact account IDs
+-- The recipient accepts or declines, with a live Auth session and while not blocked. Acceptance
+-- needs the exact account IDs
 -- the recipient was shown; if that set changed, nothing moves and OFFER_CHANGED asks them to
 -- review it again. It also re-checks that the leaver is still blocked and the requester still a
 -- developer.
@@ -158,8 +155,15 @@ create function public.vault_transfer_offer_decide(p_offer_id uuid,p_accept bool
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare offer workstel_private.vault_transfer_offers; account public.vault_accounts; movable uuid[]; moved integer:=0;
 begin
- if auth.uid() is null or workstel_private.password_change_pending(auth.uid()) then return jsonb_build_object('error','ACCESS_DENIED');end if;
- if not workstel_private.session_active() then return jsonb_build_object('error','SESSION_EXPIRED');end if;
+ if auth.uid() is null then return jsonb_build_object('error','ACCESS_DENIED');end if;
+ -- Decisions need a PostgREST token whose Auth session still exists.
+ if nullif(current_setting('request.jwt.claims',true),'') is null or workstel_private.session_ended() then
+  return jsonb_build_object('error','SESSION_EXPIRED');
+ end if;
+ if workstel_private.password_change_pending(auth.uid()) or workstel_private.user_blocked(auth.uid()) then
+  insert into workstel_private.audit_events(actor_id,resource_id,action,outcome) values(auth.uid(),p_offer_id,'vault.ownership.offer.decide','denied');
+  return jsonb_build_object('error','ACCESS_DENIED');
+ end if;
  if p_offer_id is null or p_accept is null or (p_accept and p_account_ids is null) then return jsonb_build_object('error','INVALID_INPUT');end if;
  select * into offer from workstel_private.vault_transfer_offers where id=p_offer_id and to_user=auth.uid() and status='pending' for update;
  if not found or offer.expires_at<=clock_timestamp() then
@@ -184,7 +188,8 @@ begin
   perform workstel_private.vault_offer_audit(auth.uid(),offer.from_user,offer.requested_by,'vault.ownership.offer.accept','denied');
   return jsonb_build_object('error','OFFER_CHANGED');
  end if;
- perform workstel_private.vault_offer_audit(auth.uid(),offer.from_user,offer.requested_by,'vault.ownership.offer.accept','success');
+ -- Only the accounts that actually move are recorded as accepted.
+ perform workstel_private.vault_offer_audit(auth.uid(),offer.from_user,offer.requested_by,'vault.ownership.offer.accept','success',movable);
  for account in select * from public.vault_accounts where id=any(movable) order by id loop
   perform workstel_private.vault_move_owner(auth.uid(),account,auth.uid(),false);
   moved:=moved+1;

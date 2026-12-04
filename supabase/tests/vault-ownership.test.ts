@@ -353,17 +353,41 @@ test('Vault ownership moves without losing passwords, and department shares are 
         );
         assert.equal((await decide(offers[0].id, false)).error, 'SESSION_EXPIRED');
         await superuser('update auth.sessions set not_after=null where user_id=$1', [owner]);
+        // A blocked recipient can neither see nor decide offers; Auth's block keeps sessions.
+        await block(owner, true);
+        assert.equal((await rpc('vault_transfer_offers')).error, 'ACCESS_DENIED');
+        assert.equal((await decide(offers[0].id, true, shown)).error, 'ACCESS_DENIED');
+        assert.equal((await decide(offers[0].id, false)).error, 'ACCESS_DENIED');
+        await block(owner, false);
         // Declining keeps everything where it is.
         assert.equal((await decide(offers[0].id, false)).data?.accepted, false);
         assert.deepEqual((await rpc('vault_transfer_offers')).data, []);
         assert.ok(!(await visible(owner)).includes('Supplier portal'));
-        // A new offer, accepted, moves both accounts.
+        // The leaver also owns an Engineering account the recipient cannot edit; it stays.
+        const plantRoom = crypto.randomUUID();
+        await superuser(
+          "insert into public.vault_accounts(id,hotel_id,department_id,name,username,created_by,updated_by,owner_id,secret_owner_id) values ($1,$2,$3,'Plant room','eng',$4,$4,$4,$4)",
+          [plantRoom, hotel, engineering, colleague],
+        );
+        // A new offer, accepted, moves both Front Office accounts.
         await as(developer);
         const again = await offer(colleague, owner);
         await as(owner);
+        const offered = ((await rpc('vault_transfer_offers')).data as Record<string, unknown>[])[0];
+        assert.equal(offered.notMovable, 1);
         const accepted = await decide(again.data?.offerId, true, [...shown].reverse());
         assert.equal(accepted.data?.transferred, 2);
-        assert.equal(accepted.data?.skipped, 0);
+        assert.equal(accepted.data?.skipped, 1);
+        // Only the accounts that moved are recorded as accepted.
+        await db.exec('reset role');
+        const acceptedEvents = await db.query<{ resource_id: string }>(
+          "select resource_id from workstel_private.audit_events where action='vault.ownership.offer.accept' and outcome='success'",
+        );
+        assert.deepEqual(
+          acceptedEvents.rows.map((row) => row.resource_id).sort(),
+          [...shown].sort(),
+        );
+        await as(owner);
         assert.deepEqual(await visible(developer), []);
         assert.deepEqual((await visible(owner)).sort(), ['Booking extranet', 'Supplier portal']);
         await as(owner, 'service_role');

@@ -20,6 +20,7 @@ test('a pending password change closes every grant on the server until it is don
     await db.exec(
       `create role anon;create role authenticated;create role service_role;create schema auth;
        create table auth.users(id uuid primary key,email text unique,created_at timestamptz default now(),last_sign_in_at timestamptz,banned_until timestamptz,raw_app_meta_data jsonb not null default '{}',raw_user_meta_data jsonb not null default '{}');
+       create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid not null,not_after timestamptz);
        create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
        grant usage on schema auth to anon,authenticated,service_role;`,
     );
@@ -47,12 +48,34 @@ test('a pending password change closes every grant on the server until it is don
     await db.query('insert into workstel_private.platform_admins(user_id) values ($1)', [
       developer,
     ]);
-    // Tokens are issued "now" unless a test passes an older issue time.
-    async function as(user: string, role = 'authenticated', path = '', iat = now() + 60) {
+    // Auth sessions; a token names its session in session_id.
+    const sessions = new Map<string, string>();
+    async function signIn(user: string) {
+      await db.exec('reset role');
+      const row = await db.query<{ id: string }>(
+        'insert into auth.sessions(user_id) values ($1) returning id',
+        [user],
+      );
+      sessions.set(user, row.rows[0].id);
+      return row.rows[0].id;
+    }
+    // What Auth does when the password changes: every session of the account ends.
+    async function endSessions(user: string) {
+      await db.exec('reset role');
+      await db.query('delete from auth.sessions where user_id=$1', [user]);
+    }
+    async function as(
+      user: string,
+      role = 'authenticated',
+      path = '',
+      session: string | null = sessions.get(user) ?? null,
+    ) {
       await db.exec('reset role');
       await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
       await db.query("select set_config('request.jwt.claims',$1,false)", [
-        user ? JSON.stringify({ sub: user, role, iat }) : '',
+        user
+          ? JSON.stringify({ sub: user, role, iat: now(), session_id: session ?? undefined })
+          : '',
       ]);
       await db.query("select set_config('request.path',$1,false)", [path]);
       await db.exec('set role ' + role);
@@ -75,10 +98,12 @@ test('a pending password change closes every grant on the server until it is don
       await as('', 'service_role');
       await rpc('workstel_user_admin_flag', [user, pending]);
     }
-    async function preRequest(user: string, path: string, iat?: number) {
-      await as(user, user ? 'authenticated' : 'anon', path, iat);
+    async function preRequest(user: string, path: string, session?: string | null) {
+      await as(user, user ? 'authenticated' : 'anon', path, session);
       await db.query('select public.workstel_pre_request()');
     }
+    await signIn(staff);
+    await signIn(developer);
     await as(staff);
     const account = String(
       (
@@ -161,19 +186,28 @@ test('a pending password change closes every grant on the server until it is don
       await usable();
     });
 
-    await t.test('tokens issued before the change are refused afterwards', async () => {
-      // Auth ends the sessions, but their access tokens stay valid until they expire.
-      const stale = now() - 3600;
+    await t.test('tokens of ended sessions are refused, new sign-ins work', async () => {
+      // Auth ends the sessions on a password change, but their access tokens stay valid until
+      // they expire, and PostgREST checks only the signature.
+      const oldStaff = sessions.get(staff) ?? null,
+        oldDeveloper = sessions.get(developer) ?? null;
+      await endSessions(staff);
+      await endSessions(developer);
       for (const path of ['/rpc/workstel_session', '/rpc/vehicle_list_units'])
-        await assert.rejects(preRequest(staff, path, stale), /SESSION_REPLACED/, path);
-      await as(staff, 'authenticated', '', stale);
+        await assert.rejects(preRequest(staff, path, oldStaff), /SESSION_ENDED/, path);
+      // A user token without a session counts as ended.
+      await assert.rejects(preRequest(staff, '/rpc/workstel_session', null), /SESSION_ENDED/);
+      await as(staff, 'authenticated', '', oldStaff);
       assert.equal((await rpc('vehicle_list_units', [hotel])).error, 'ACCESS_DENIED');
       assert.equal((await rpc('casual_attendance_self_status')).error, 'ACCESS_DENIED');
       assert.equal((await saveProfile()).error, 'ACCESS_DENIED');
-      await as(developer, 'authenticated', '', stale);
+      assert.equal((await inspect()).data?.id, account, 'workstel-vault asks Auth instead');
+      await as(developer, 'authenticated', '', oldDeveloper);
       assert.equal((await rpc('workstel_admin_list_users')).error, 'ACCESS_DENIED');
       assert.equal((await rpc('workstel_module_access')).meta?.platformAdmin, false);
-      // A token from the new sign-in works.
+      // New sign-ins work at once, even within the same second as the change.
+      await signIn(staff);
+      await signIn(developer);
       await usable();
     });
 
@@ -195,6 +229,16 @@ test('a pending password change closes every grant on the server until it is don
       );
       await as(staff);
       assert.equal((await rpc('vehicle_list_units', [hotel])).error, 'ACCESS_DENIED');
+      // Sessions ended before or during the rollback stay refused after the re-apply.
+      await flag(staff, false);
+      const old = sessions.get(staff) ?? null;
+      await endSessions(staff);
+      await assert.rejects(preRequest(staff, '/rpc/vehicle_list_units', old), /SESSION_ENDED/);
+      await as(staff, 'authenticated', '', old);
+      assert.equal((await rpc('vehicle_list_units', [hotel])).error, 'ACCESS_DENIED');
+      await signIn(staff);
+      await as(staff);
+      assert.ok(Array.isArray((await rpc('vehicle_list_units', [hotel])).data));
     });
   } finally {
     await db.close();

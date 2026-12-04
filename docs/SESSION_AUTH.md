@@ -42,10 +42,10 @@ the server: the shared permission helpers (`module_allowed`, `is_platform_admin`
 `workstel_profile_get` stay open. The shell shows the change-password screen whenever
 `workstel_module_access` reports the flag, for every signed-in account, including accounts
 without workspace access and when Casual Attendance is switched off. The password itself
-changes through the `workstel-users` function, which clears the flag and records
-`password_changed_at`. Auth then ends every session of the account, but access tokens it
-already issued stay valid until they expire, so the helpers and the pre-request check refuse
-tokens issued before that time (`42501 SESSION_REPLACED`). The shell therefore signs out after
+changes through the `workstel-users` function, which clears the flag. Auth then ends every
+session of the account, but access tokens it already issued stay valid until they expire, so
+the helpers and the pre-request check refuse any user token whose `session_id` is no longer in
+`auth.sessions` (`42501 SESSION_ENDED`), and user tokens without `session_id`. The shell therefore signs out after
 any password change and asks for a new sign-in with the new password.
 
 ## Google sign-in policy

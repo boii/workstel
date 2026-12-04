@@ -96,12 +96,7 @@ do $$ begin
  end if;
 end $$;
 drop function public.workstel_pre_request();
-create or replace function public.workstel_user_admin_flag(p_user_id uuid,p_must_change boolean)
-returns void language sql security definer set search_path='' as $$
- insert into workstel_private.user_flags(user_id,must_change_password) values(p_user_id,p_must_change)
- on conflict (user_id) do update set must_change_password=excluded.must_change_password,updated_at=clock_timestamp() $$;
-drop function workstel_private.session_replaced();
-alter table workstel_private.user_flags drop column password_changed_at;
+drop function workstel_private.session_ended();
 drop function workstel_private.password_change_pending(uuid);
 delete from workstel_private.schema_migrations where version='202612050001';
 notify pgrst,'reload schema';
