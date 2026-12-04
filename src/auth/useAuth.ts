@@ -59,8 +59,15 @@ export function useAuth() {
       if (!Array.isArray(data?.data) || !data.data.length) {
         authenticated.value = false;
         assignments.value = [];
-        // Casual workers can also hold a temporary password that must be replaced first.
+        // Any account can hold a temporary password; the shell asks for a new one first, even
+        // when Casual Attendance is switched off. The server answers nothing else until then.
         moduleAccess.value = modules.error ? noModuleAccess : parseModuleAccess(modules.data);
+        if (moduleAccess.value.mustChangePassword) {
+          attendanceOnly.value = false;
+          email.value = user.user.email ?? '';
+          failure.value = null;
+          return;
+        }
         // Casual workers have no workspace; they may still link to or use self check-in.
         // Servers without that migration answer with an error and keep access denied.
         const self = await client.rpc('casual_attendance_self_status');
@@ -202,12 +209,17 @@ export function useAuth() {
   }
   /** Re-read module switches and grants, for example after a developer switches a module. */
   async function reloadModuleAccess() {
-    // Attendance-only accounts reload too, to leave the change-password screen.
-    if (runtime.demo || (!authenticated.value && !attendanceOnly.value)) return;
+    if (runtime.demo || !authenticated.value) return;
     const current = generation;
     const modules = await getSupabase().rpc('workstel_module_access');
     if (current !== generation) return;
     moduleAccess.value = modules.error ? noModuleAccess : parseModuleAccess(modules.data);
+  }
+  /** Re-check the whole session, for example after a temporary password was replaced. */
+  async function refresh() {
+    if (runtime.demo || !runtime.configured) return;
+    const { data } = await getSupabase().auth.getSession();
+    await synchronize(data.session);
   }
   async function signOut() {
     ++generation;
@@ -237,6 +249,7 @@ export function useAuth() {
     assignments,
     moduleAccess,
     reloadModuleAccess,
+    refresh,
     vaultReady,
     googleEnabled,
     emailEnabled,

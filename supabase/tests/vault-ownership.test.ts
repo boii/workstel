@@ -35,6 +35,7 @@ test('Vault ownership moves without losing passwords, and department shares are 
       '202611040006_module_switch',
       '202611040007_user_admin',
       '202611040008_vault_ownership',
+      '202611050002_user_profiles',
       '202612050001_password_change_gate',
       '202612050002_vault_offboarding_transfer',
     ])

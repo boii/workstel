@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
 type RpcResult = {
@@ -19,25 +19,12 @@ test('a pending password change closes every grant on the server until it is don
   try {
     await db.exec(
       `create role anon;create role authenticated;create role service_role;create schema auth;
-       create table auth.users(id uuid primary key,email text unique,created_at timestamptz default now(),last_sign_in_at timestamptz,banned_until timestamptz);
+       create table auth.users(id uuid primary key,email text unique,created_at timestamptz default now(),last_sign_in_at timestamptz,banned_until timestamptz,raw_app_meta_data jsonb not null default '{}',raw_user_meta_data jsonb not null default '{}');
        create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
        grant usage on schema auth to anon,authenticated,service_role;`,
     );
-    for (const name of [
-      '202611010001_vault_metadata',
-      '202611010002_audit_visibility',
-      '202611010003_private_vault',
-      '202611010004_secret_boundary',
-      '202611010005_local_encryption',
-      '202611030001_module_audit_isolation',
-      '202611040001_module_access',
-      '202611040002_vehicle_checklist',
-      '202611040006_module_switch',
-      '202611040007_user_admin',
-      '202611040008_vault_ownership',
-      '202612050001_password_change_gate',
-    ])
-      await db.exec(await readFile('supabase/migrations/' + name + '.sql', 'utf8'));
+    for (const file of (await readdir('supabase/migrations')).sort())
+      await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
     await db.query('insert into auth.users(id,email) values ($1,$2),($3,$4)', [
       staff,
       'staff@example.com',
@@ -73,6 +60,13 @@ test('a pending password change closes every grant on the server until it is don
       );
       return result.rows[0].r;
     }
+    async function saveProfile(): Promise<RpcResult> {
+      return (
+        await db.query<{ r: RpcResult }>('select public.workstel_profile_save($1::jsonb) as r', [
+          JSON.stringify({ locale: 'id' }),
+        ])
+      ).rows[0].r;
+    }
     async function flag(user: string, pending: boolean) {
       await as('', 'service_role');
       await rpc('workstel_user_admin_flag', [user, pending]);
@@ -100,6 +94,9 @@ test('a pending password change closes every grant on the server until it is don
       await as(staff);
       assert.ok(Array.isArray((await rpc('vehicle_list_units', [hotel])).data));
       assert.equal((await inspect()).data?.id, account);
+      await as(staff);
+      assert.equal((await rpc('casual_attendance_self_status')).data?.linked, false);
+      assert.equal((await saveProfile()).error, undefined);
       await as(developer);
       assert.ok(Array.isArray((await rpc('workstel_admin_list_users')).data));
       for (const user of [staff, developer]) await preRequest(user, '/rpc/vehicle_list_units');
@@ -116,6 +113,18 @@ test('a pending password change closes every grant on the server until it is don
       await as(staff);
       const access = await rpc('workstel_module_access');
       assert.equal(access.meta?.mustChangePassword, true);
+      // Casual workers learn nothing but ACCESS_DENIED from self check-in until they change it.
+      assert.equal((await rpc('casual_attendance_self_status')).error, 'ACCESS_DENIED');
+      assert.equal(
+        (await rpc('casual_attendance_redeem_link_code', ['ABCDEF'])).error,
+        'ACCESS_DENIED',
+      );
+      assert.equal(
+        (await rpc('casual_attendance_self_mark', ['check_in', null])).error,
+        'NOT_LINKED',
+      );
+      assert.equal((await saveProfile()).error, 'ACCESS_DENIED');
+      assert.ok((await rpc('workstel_profile_get')).data);
       await as(developer);
       assert.equal((await rpc('workstel_admin_list_users')).error, 'ACCESS_DENIED');
       // workstel-users authorizes developers through this flag, so it closes too.
@@ -134,7 +143,6 @@ test('a pending password change closes every grant on the server until it is don
         '/rpc/workstel_session',
         '/rpc/workstel_module_access',
         '/rpc/workstel_profile_get',
-        '/rpc/casual_attendance_self_status',
       ])
         await preRequest(staff, path);
       // Anonymous and service-role requests carry no user and are not affected.

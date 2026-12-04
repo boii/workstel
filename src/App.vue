@@ -351,15 +351,14 @@ const moduleOpen = computed(
 );
 const switchableModules = modules.filter((m) => m.access === 'module-grants');
 const isDeveloper = computed(() => runtime.demo || auth.moduleAccess.value.platformAdmin);
-// A temporary password must be replaced before the workspace opens (production only).
+// A temporary password must be replaced before anything else opens (production only). The flag
+// is set only for a verified signed-in account, with or without workspace access.
 const mustChangePassword = computed(
-  () =>
-    (session.value || auth.attendanceOnly.value) &&
-    !runtime.demo &&
-    auth.moduleAccess.value.mustChangePassword,
+  () => !runtime.demo && auth.moduleAccess.value.mustChangePassword,
 );
 async function passwordChanged() {
-  await auth.reloadModuleAccess();
+  // Access was closed while the password was temporary, so the whole session is re-checked.
+  await auth.refresh();
 }
 function toggleFavorite(id: string) {
   favorites.value = favorites.value.includes(id)

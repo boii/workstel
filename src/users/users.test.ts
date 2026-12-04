@@ -41,7 +41,7 @@ test('transfer refusals have their own messages', () => {
   assert.equal(userErrorKey(new ModuleRequestError('SELF_ACTION')), 'userErrorSelf');
 });
 
-test('attendance-only accounts also replace a temporary password first', async () => {
+test('every signed-in account replaces a temporary password first', async () => {
   const { readFile } = await import('node:fs/promises');
   const app = await readFile('src/App.vue', 'utf8');
   const auth = await readFile('src/auth/useAuth.ts', 'utf8');
@@ -50,6 +50,11 @@ test('attendance-only accounts also replace a temporary password first', async (
       app.indexOf('v-else-if="!runtime.demo && auth.attendanceOnly.value"'),
     'the password screen comes before the attendance-only shell',
   );
-  assert.ok(app.includes('(session.value || auth.attendanceOnly.value) &&'));
-  assert.ok(auth.includes('(!authenticated.value && !attendanceOnly.value)'));
+  assert.ok(app.includes('() => !runtime.demo && auth.moduleAccess.value.mustChangePassword'));
+  assert.ok(app.includes('await auth.refresh();'));
+  // Accounts without workspace access stop at the password screen before self check-in.
+  const empty = auth.slice(auth.indexOf('!data.data.length'));
+  assert.ok(
+    empty.indexOf('mustChangePassword') < empty.indexOf("rpc('casual_attendance_self_status')"),
+  );
 });

@@ -35,12 +35,15 @@ development origin; production origins must not be loosened for development.
 An account with a temporary password (new email account or developer reset) must replace it
 before it can use any grant. Migration `202612050001_password_change_gate.sql` enforces this on
 the server: the shared permission helpers (`module_allowed`, `is_platform_admin`, `allowed`,
-`account_allowed_for`) deny while `user_flags.must_change_password` is set, and the PostgREST
-pre-request function `public.workstel_pre_request` answers every other user request with
-`42501 PASSWORD_CHANGE_REQUIRED`. Only `workstel_session`, `workstel_module_access`,
-`workstel_profile_get` and `casual_attendance_self_status` stay open, so the shell can show the
-change-password screen, including to attendance-only accounts. The password itself changes
-through the `workstel-users` function, which clears the flag.
+`account_allowed_for`, `casual_attendance_module_on`) and `workstel_profile_save` deny while
+`user_flags.must_change_password` is set, and the PostgREST pre-request function
+`public.workstel_pre_request` answers every other user request with
+`42501 PASSWORD_CHANGE_REQUIRED`. Only `workstel_session`, `workstel_module_access` and
+`workstel_profile_get` stay open. The shell shows the change-password screen whenever
+`workstel_module_access` reports the flag, for every signed-in account, including accounts
+without workspace access and when Casual Attendance is switched off. The password itself
+changes through the `workstel-users` function, which clears the flag; the shell then re-checks
+the whole session.
 
 ## Google sign-in policy
 
