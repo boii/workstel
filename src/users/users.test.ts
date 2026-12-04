@@ -6,30 +6,36 @@ import { userErrorKey } from './user-errors';
 
 const code = (error: unknown) => (error instanceof ModuleRequestError ? error.code : '');
 
-test('demo Vault transfers follow the server offboarding rules', async () => {
+test('demo Vault offers follow the server offboarding rules', async () => {
   const api = createDemoUsersApi();
   const users = await api.list();
   const leaver = users.users.find((u) => u.email === 'front.desk@example.com')!;
   const other = users.users.find((u) => u.email === 'store.keeper@example.com')!;
   await assert.rejects(
-    api.transferVaultAccounts(leaver.id, other.id),
+    api.offerVaultTransfer(leaver.id, other.id),
     (e) => code(e) === 'SOURCE_ACTIVE',
   );
   await api.setBlocked(leaver.id, true);
   await assert.rejects(
-    api.transferVaultAccounts(leaver.id, demoSelfId),
+    api.offerVaultTransfer(leaver.id, demoSelfId),
     (e) => code(e) === 'SELF_ACTION',
   );
   await api.setBlocked(other.id, true);
   await assert.rejects(
-    api.transferVaultAccounts(leaver.id, other.id),
+    api.offerVaultTransfer(leaver.id, other.id),
     (e) => code(e) === 'RECIPIENT_UNAVAILABLE',
   );
   await api.setBlocked(other.id, false);
-  // The other user cannot edit in Front Office, so both accounts stay and are reported.
-  const result = await api.transferVaultAccounts(leaver.id, other.id);
-  assert.equal(result.transferred, 0);
-  assert.equal(result.skipped.length, 2);
+  // The other user cannot edit in Front Office, so the offer would move nothing.
+  const offer = await api.offerVaultTransfer(leaver.id, other.id);
+  assert.equal(offer.accounts, 2);
+  assert.equal(offer.movable, 0);
+  // Nothing moves until the recipient accepts; the offer stays open and can be cancelled.
+  const owned = await api.ownedVaultAccounts(leaver.id);
+  assert.equal(owned?.accounts.length, 2);
+  assert.equal(owned?.pendingOffer?.toEmail, 'store.keeper@example.com');
+  await api.cancelVaultOffer(leaver.id);
+  assert.equal((await api.ownedVaultAccounts(leaver.id))?.pendingOffer, null);
 });
 
 test('transfer refusals have their own messages', () => {

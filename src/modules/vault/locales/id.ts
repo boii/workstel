@@ -160,4 +160,16 @@ export default {
   transferDone: 'Kepemilikan dipindahkan.',
   transferUnavailable:
     'Orang ini tidak bisa menjadi pemilik akun. Ia perlu akses ubah di departemen akun ini.',
+  offerTitle: 'Akun Vault yang ditawarkan kepada Anda',
+  offerFrom: 'Pemilik sebelumnya',
+  offerBy: 'Ditawarkan oleh',
+  offerUntil: 'Terima sebelum',
+  offerAcceptHint:
+    'Dengan menerima, Anda menjadi pemilik: Anda bisa melihat, mengubah, membagikan, dan mengarsipkan akun ini.',
+  offerNotMovable: 'Akun yang tidak bisa Anda terima (tanpa akses ubah di departemennya):',
+  offerAccept: 'Terima',
+  offerDecline: 'Tolak',
+  offerAccepted: 'Akun yang dipindahkan kepada Anda:',
+  offerDeclined: 'Tawaran ditolak.',
+  offerUnavailable: 'Tawaran ini sudah tidak tersedia.',
 } satisfies Record<keyof typeof en, string>;

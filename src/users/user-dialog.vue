@@ -2,7 +2,7 @@
 import { dialogWidth } from '../shared/dialog-widths';
 import { computed, ref, watch } from 'vue';
 import ModuleDialog from '../shared/module-dialog.vue';
-import { t, translate } from '../i18n';
+import { locale, t, translate } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { modules as registry } from '../modules/registry';
 import { moduleLevels } from './users-api';
@@ -13,7 +13,8 @@ import type {
   OwnedVaultAccount,
   UserRecord,
   UsersApi,
-  VaultTransferResult,
+  VaultOffer,
+  VaultOfferResult,
 } from './users-api';
 import { userErrorKey } from './user-errors';
 
@@ -47,20 +48,30 @@ const confirm = ref<'block' | 'reset' | 'vault' | null>(null);
 // Vault offboarding: what the user owns, and where it should go.
 const owned = ref<OwnedVaultAccount[] | null>(null);
 const vaultTarget = ref<string | null>(null);
-const vaultResult = ref<VaultTransferResult | null>(null);
+const pendingOffer = ref<VaultOffer | null>(null);
+const offerResult = ref<VaultOfferResult | null>(null);
 async function loadOwned() {
   owned.value = null;
-  vaultResult.value = null;
+  pendingOffer.value = null;
+  offerResult.value = null;
   vaultTarget.value = null;
   const user = props.user;
   if (!user) return;
   try {
-    const accounts = await props.api.ownedVaultAccounts(user.id);
-    if (props.user?.id === user.id) owned.value = accounts;
+    const vault = await props.api.ownedVaultAccounts(user.id);
+    if (props.user?.id !== user.id) return;
+    owned.value = vault?.accounts ?? null;
+    pendingOffer.value = vault?.pendingOffer ?? null;
   } catch {
     if (props.user?.id === user.id) owned.value = null;
   }
 }
+const day = (value: string) =>
+  new Intl.DateTimeFormat(locale.value === 'id' ? 'id-ID' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(value));
 // Separate sources compare by value, so a list refresh for the same user keeps the result shown.
 watch(
   [() => open.value, () => props.user?.id],
@@ -75,14 +86,34 @@ const targets = computed(() =>
     .filter((u) => u.id !== props.user?.id && u.id !== props.selfId && !u.blocked)
     .map((u) => ({ value: u.id, title: u.email })),
 );
-async function transferVault() {
+// Nothing moves here: the recipient accepts or declines the offer in their own Vault.
+async function offerVault() {
   const user = props.user;
   const target = vaultTarget.value;
   if (!user || !target || busy.value) return;
   busy.value = true;
   try {
-    vaultResult.value = await props.api.transferVaultAccounts(user.id, target);
-    owned.value = await props.api.ownedVaultAccounts(user.id);
+    const result = await props.api.offerVaultTransfer(user.id, target);
+    const vault = await props.api.ownedVaultAccounts(user.id);
+    owned.value = vault?.accounts ?? null;
+    pendingOffer.value = vault?.pendingOffer ?? null;
+    offerResult.value = result;
+    vaultTarget.value = null;
+    emit('changed', 'userSaved');
+  } catch (error) {
+    emit('failed', userErrorKey(error));
+  } finally {
+    busy.value = false;
+  }
+}
+async function cancelOffer() {
+  const user = props.user;
+  if (!user || busy.value) return;
+  busy.value = true;
+  try {
+    await props.api.cancelVaultOffer(user.id);
+    pendingOffer.value = null;
+    offerResult.value = null;
     emit('changed', 'userSaved');
   } catch (error) {
     emit('failed', userErrorKey(error));
@@ -195,7 +226,7 @@ async function confirmAction() {
   const user = props.user;
   if (!user || !action) return;
   if (action === 'vault') {
-    await transferVault();
+    await offerVault();
     return;
   }
   if (action === 'block') {
@@ -375,13 +406,34 @@ async function confirmAction() {
           <p class="user-note">{{ t('userVaultTransferHint') }}</p>
           <!-- Transfers are for leavers: the server refuses them while the owner can sign in. -->
           <p
-            v-if="!props.user?.blocked"
+            v-if="!props.user?.blocked && !pendingOffer"
             class="user-note"
           >
             {{ t('userVaultBlockFirst') }}
           </p>
           <div
-            v-else
+            v-if="pendingOffer"
+            class="user-vault-result"
+            role="status"
+          >
+            <p>
+              {{ t('userVaultPending') }} <strong>{{ pendingOffer.toEmail }}</strong>
+              <small> · {{ t('userVaultPendingUntil') }} {{ day(pendingOffer.expiresAt) }}</small>
+            </p>
+            <p v-if="offerResult">
+              {{ t('userVaultOfferMovable') }}
+              <strong>{{ offerResult.movable }} / {{ offerResult.accounts }}</strong>
+            </p>
+            <v-btn
+              variant="tonal"
+              prepend-icon="mdi-close"
+              :disabled="busy"
+              @click="cancelOffer"
+              >{{ t('userVaultCancelOffer') }}</v-btn
+            >
+          </div>
+          <div
+            v-else-if="props.user?.blocked"
             class="user-vault-transfer"
           >
             <v-select
@@ -399,26 +451,6 @@ async function confirmAction() {
             >
           </div>
         </template>
-        <div
-          v-if="vaultResult"
-          class="user-vault-result"
-          role="status"
-        >
-          <p>
-            {{ t('userVaultTransferred') }} <strong>{{ vaultResult.transferred }}</strong>
-          </p>
-          <template v-if="vaultResult.skipped.length">
-            <p>{{ t('userVaultSkipped') }}</p>
-            <ul>
-              <li
-                v-for="item in vaultResult.skipped"
-                :key="item.id"
-              >
-                {{ item.name }} <small>· {{ item.departmentName }}</small>
-              </li>
-            </ul>
-          </template>
-        </div>
       </section>
     </template>
     <ModuleDialog

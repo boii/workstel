@@ -157,4 +157,16 @@ export default {
   transferDone: 'Ownership transferred.',
   transferUnavailable:
     'That person cannot own this account. They need edit access in its department.',
+  offerTitle: 'Vault accounts offered to you',
+  offerFrom: 'Previous owner',
+  offerBy: 'Offered by',
+  offerUntil: 'Accept by',
+  offerAcceptHint:
+    'Accepting makes you the owner: you can then see, edit, share and archive these accounts.',
+  offerNotMovable: 'Accounts you cannot receive (no edit access in their department):',
+  offerAccept: 'Accept',
+  offerDecline: 'Decline',
+  offerAccepted: 'Accounts transferred to you:',
+  offerDeclined: 'Offer declined.',
+  offerUnavailable: 'This offer is no longer available.',
 } as const;

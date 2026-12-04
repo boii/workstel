@@ -46,9 +46,20 @@ export interface OwnedVaultAccount {
   status: 'active' | 'archived';
   departmentName: string;
 }
-export interface VaultTransferResult {
-  transferred: number;
-  skipped: { id: string; name: string; departmentName: string }[];
+/** An open offer of a leaver's Vault accounts, waiting for the recipient to accept it. */
+export interface VaultOffer {
+  toEmail: string;
+  expiresAt: string;
+}
+export interface OwnedVault {
+  accounts: OwnedVaultAccount[];
+  pendingOffer: VaultOffer | null;
+}
+/** accounts: everything the leaver owns; movable: what the recipient can own. */
+export interface VaultOfferResult {
+  accounts: number;
+  movable: number;
+  expiresAt: string;
 }
 export interface UsersApi {
   list(): Promise<UserDirectory>;
@@ -68,8 +79,10 @@ export interface UsersApi {
   resetPassword(userId: string): Promise<{ temporaryPassword: string }>;
   setBlocked(userId: string, blocked: boolean): Promise<void>;
   /** Vault accounts the user owns; null when the server has no ownership support yet. */
-  ownedVaultAccounts(userId: string): Promise<OwnedVaultAccount[] | null>;
-  transferVaultAccounts(fromUserId: string, toUserId: string): Promise<VaultTransferResult>;
+  ownedVaultAccounts(userId: string): Promise<OwnedVault | null>;
+  /** Offers a blocked leaver's accounts; nothing moves until the recipient accepts in Vault. */
+  offerVaultTransfer(fromUserId: string, toUserId: string): Promise<VaultOfferResult>;
+  cancelVaultOffer(fromUserId: string): Promise<void>;
 }
 
 const invalid = () => new ModuleRequestError('INVALID_RESPONSE');
@@ -231,7 +244,7 @@ export function createLiveUsersApi(rpc = moduleRpc, call = usersFunction): Users
         throw error;
       }
       if (!Array.isArray(result.data) || result.data.length > 1000) throw invalid();
-      return result.data.map((raw: Record<string, unknown>) => {
+      const accounts = result.data.map((raw: Record<string, unknown>) => {
         if (
           !raw ||
           !isText(raw.id) ||
@@ -242,23 +255,36 @@ export function createLiveUsersApi(rpc = moduleRpc, call = usersFunction): Users
           throw invalid();
         return raw as unknown as OwnedVaultAccount;
       });
+      const offer = result.meta?.pendingOffer as Record<string, unknown> | null | undefined;
+      if (offer != null && (!isText(offer.toEmail) || !isTime(offer.expiresAt))) throw invalid();
+      return {
+        accounts,
+        pendingOffer: offer
+          ? { toEmail: offer.toEmail as string, expiresAt: offer.expiresAt as string }
+          : null,
+      };
     },
-    async transferVaultAccounts(fromUserId, toUserId) {
-      const result = await rpc('vault_admin_transfer_accounts', {
+    async offerVaultTransfer(fromUserId, toUserId) {
+      const result = await rpc('vault_admin_offer_transfer', {
         p_from: fromUserId,
         p_to: toUserId,
       });
       const data = result.data as Record<string, unknown> | null;
-      if (!data || !Number.isSafeInteger(data.transferred) || !Array.isArray(data.skipped))
+      if (
+        !data ||
+        !Number.isSafeInteger(data.accounts) ||
+        !Number.isSafeInteger(data.movable) ||
+        !isTime(data.expiresAt)
+      )
         throw invalid();
       return {
-        transferred: Number(data.transferred),
-        skipped: (data.skipped as Record<string, unknown>[]).map((row) => {
-          if (!row || !isText(row.id) || !isText(row.name) || !isText(row.departmentName))
-            throw invalid();
-          return { id: row.id, name: row.name, departmentName: row.departmentName };
-        }),
+        accounts: Number(data.accounts),
+        movable: Number(data.movable),
+        expiresAt: data.expiresAt as string,
       };
+    },
+    async cancelVaultOffer(fromUserId) {
+      await rpc('vault_admin_cancel_offer', { p_from: fromUserId });
     },
   };
 }

@@ -56,6 +56,7 @@ export function createDemoUsersApi(): UsersApi {
     departmentName: String(departmentName),
     ownerId: users[Number(owner)].id,
   }));
+  const offers = new Map<string, { toUserId: string; expiresAt: string }>();
   const find = (id: string) => {
     const user = users.find((entry) => entry.id === id);
     if (!user) throw new ModuleRequestError('NOT_FOUND');
@@ -121,38 +122,37 @@ export function createDemoUsersApi(): UsersApi {
     },
     async ownedVaultAccounts(userId) {
       find(userId);
-      return vaultOwners
-        .filter((account) => account.ownerId === userId)
-        .map(({ id, name, status, departmentName }) => ({ id, name, status, departmentName }));
+      const offer = offers.get(userId);
+      return {
+        accounts: vaultOwners
+          .filter((account) => account.ownerId === userId)
+          .map(({ id, name, status, departmentName }) => ({ id, name, status, departmentName })),
+        pendingOffer: offer
+          ? { toEmail: find(offer.toUserId).email, expiresAt: offer.expiresAt }
+          : null,
+      };
     },
-    async transferVaultAccounts(fromUserId, toUserId) {
+    async offerVaultTransfer(fromUserId, toUserId) {
       const target = find(toUserId);
-      // Mirrors the server: only a blocked leaver's accounts move, never to yourself.
+      // Mirrors the server: only a blocked leaver's accounts, never to yourself or a blocked user.
       if (toUserId === demoSelf) throw new ModuleRequestError('SELF_ACTION');
       if (!find(fromUserId).blocked) throw new ModuleRequestError('SOURCE_ACTIVE');
       if (target.blocked) throw new ModuleRequestError('RECIPIENT_UNAVAILABLE');
-      const result = {
-        transferred: 0,
-        skipped: [] as { id: string; name: string; departmentName: string }[],
-      };
-      for (const account of vaultOwners.filter((entry) => entry.ownerId === fromUserId)) {
-        // Mirrors the server: the new owner needs edit access in the account's department.
+      const owned = vaultOwners.filter((entry) => entry.ownerId === fromUserId);
+      // The new owner needs edit access in the account's department.
+      const movable = owned.filter((account) => {
         const department = departments.find((d) => d.name === account.departmentName);
-        if (
-          target.memberships.some(
-            (m) => m.departmentId === department?.id && m.enabled && m.canWrite,
-          )
-        ) {
-          account.ownerId = toUserId;
-          result.transferred++;
-        } else
-          result.skipped.push({
-            id: account.id,
-            name: account.name,
-            departmentName: account.departmentName,
-          });
-      }
-      return result;
+        return target.memberships.some(
+          (m) => m.departmentId === department?.id && m.enabled && m.canWrite,
+        );
+      }).length;
+      const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+      // The demo has no recipient session, so offers stay open until cancelled or replaced.
+      offers.set(fromUserId, { toUserId, expiresAt });
+      return { accounts: owned.length, movable, expiresAt };
+    },
+    async cancelVaultOffer(fromUserId) {
+      offers.delete(fromUserId);
     },
   };
 }

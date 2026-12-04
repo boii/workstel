@@ -218,7 +218,7 @@ test('Vault ownership moves without losing passwords, and department shares are 
     });
 
     await t.test(
-      'developers move everything a leaver owns, without gaining read access',
+      'developers offer a leaver’s accounts; nothing moves until the recipient accepts',
       async () => {
         await as(colleague);
         const second = String(
@@ -234,7 +234,7 @@ test('Vault ownership moves without losing passwords, and department shares are 
         await as(colleague);
         assert.equal((await rpc('vault_admin_owned_accounts', [colleague])).error, 'ACCESS_DENIED');
         assert.equal(
-          (await rpc('vault_admin_transfer_accounts', [colleague, owner])).error,
+          (await rpc('vault_admin_offer_transfer', [colleague, owner])).error,
           'ACCESS_DENIED',
         );
         await as(developer);
@@ -246,53 +246,122 @@ test('Vault ownership moves without losing passwords, and department shares are 
           owned.map((row) => row.name),
           ['Booking extranet', 'Supplier portal'],
         );
-        // Transfers are for leavers: an active owner keeps their accounts.
-        assert.equal(
-          (await rpc('vault_admin_transfer_accounts', [colleague, owner])).error,
-          'SOURCE_ACTIVE',
-        );
-        const block = async (user: string, blocked: boolean) => {
+        const superuser = async (sql: string, args: unknown[]) => {
           await db.exec('reset role');
-          await db.query(
+          await db.query(sql, args);
+          await db.exec('set role ' + currentRole);
+        };
+        const block = (user: string, blocked: boolean) =>
+          superuser(
             "update auth.users set banned_until=case when $2 then now()+interval '100 years' end where id=$1",
             [user, blocked],
           );
-          await db.exec('set role ' + currentRole);
-        };
+        const offer = (from: string, to: string) => rpc('vault_admin_offer_transfer', [from, to]);
+        // Transfers are for leavers: an active owner keeps their accounts.
+        assert.equal((await offer(colleague, owner)).error, 'SOURCE_ACTIVE');
         await block(colleague, true);
         // A developer who can edit in Front Office still cannot take the accounts themselves.
-        await db.exec('reset role');
-        await membership(developer, frontOffice, true);
-        await db.exec('set role ' + currentRole);
-        assert.equal(
-          (await rpc('vault_admin_transfer_accounts', [colleague, developer])).error,
-          'SELF_ACTION',
+        await superuser(
+          'insert into workstel_private.staff_access(user_id,hotel_id,department_id,can_read,can_write,can_archive) values ($1,$2,$3,true,true,true)',
+          [developer, hotel, frontOffice],
         );
-        await db.exec('reset role');
-        await db.query(
+        assert.equal((await offer(colleague, developer)).error, 'SELF_ACTION');
+        await superuser(
           'delete from workstel_private.staff_access where user_id=$1 and department_id=$2',
           [developer, frontOffice],
         );
-        await db.exec('set role ' + currentRole);
         // A blocked recipient cannot receive them either.
         await block(owner, true);
-        assert.equal(
-          (await rpc('vault_admin_transfer_accounts', [colleague, owner])).error,
-          'RECIPIENT_UNAVAILABLE',
-        );
+        assert.equal((await offer(colleague, owner)).error, 'RECIPIENT_UNAVAILABLE');
         await block(owner, false);
-        // The outsider cannot write in Front Office, so nothing moves and both are reported.
-        const refused = await rpc('vault_admin_transfer_accounts', [colleague, outsider]);
-        assert.equal(refused.data?.transferred, 0);
-        assert.equal((refused.data?.skipped as unknown[]).length, 2);
-        const moved = await rpc('vault_admin_transfer_accounts', [colleague, owner]);
-        assert.equal(moved.data?.transferred, 2);
+        // The outsider cannot write in Front Office, so the offer would move nothing.
+        const toOutsider = await offer(colleague, outsider);
+        assert.equal(toOutsider.data?.accounts, 2);
+        assert.equal(toOutsider.data?.movable, 0);
+        // A new offer replaces the open one.
+        const toOwner = await offer(colleague, owner);
+        assert.equal(toOwner.data?.movable, 2);
+        assert.equal(
+          (
+            (await rpc('vault_admin_owned_accounts', [colleague])).meta?.pendingOffer as {
+              toEmail: string;
+            }
+          ).toEmail,
+          'owner@example.com',
+        );
+        // Nothing has moved yet.
+        assert.ok(!(await visible(owner)).includes('Supplier portal'));
+        await as(outsider);
+        assert.deepEqual((await rpc('vault_transfer_offers')).data, []);
+        assert.equal(
+          (await rpc('vault_transfer_offer_decide', [toOutsider.data?.offerId, true])).error,
+          'OFFER_UNAVAILABLE',
+        );
+        // Only the recipient decides; the developer cannot accept on their behalf.
+        await as(developer);
+        assert.equal(
+          (await rpc('vault_transfer_offer_decide', [toOwner.data?.offerId, true])).error,
+          'OFFER_UNAVAILABLE',
+        );
+        // A recipient with a temporary password sees no offers until it is replaced.
+        await as('', 'service_role');
+        await rpc('workstel_user_admin_flag', [owner, true]);
+        await as(owner);
+        assert.equal((await rpc('vault_transfer_offers')).error, 'ACCESS_DENIED');
+        await as('', 'service_role');
+        await rpc('workstel_user_admin_flag', [owner, false]);
+        await as(owner);
+        const offers = (await rpc('vault_transfer_offers')).data as Record<string, unknown>[];
+        assert.equal(offers.length, 1);
+        assert.equal(offers[0].fromEmail, 'colleague@example.com');
+        assert.equal(offers[0].requestedByEmail, 'dev@example.com');
+        assert.deepEqual(
+          (offers[0].accounts as { name: string }[]).map((a) => a.name),
+          ['Booking extranet', 'Supplier portal'],
+        );
+        assert.equal(offers[0].notMovable, 0);
+        // Declining keeps everything where it is.
+        assert.equal(
+          (await rpc('vault_transfer_offer_decide', [offers[0].id, false])).data?.accepted,
+          false,
+        );
+        assert.deepEqual((await rpc('vault_transfer_offers')).data, []);
+        assert.ok(!(await visible(owner)).includes('Supplier portal'));
+        // A new offer, accepted, moves both accounts.
+        await as(developer);
+        const again = await offer(colleague, owner);
+        await as(owner);
+        const accepted = await rpc('vault_transfer_offer_decide', [again.data?.offerId, true]);
+        assert.equal(accepted.data?.transferred, 2);
+        assert.equal(accepted.data?.skipped, 0);
         assert.deepEqual(await visible(developer), []);
         assert.deepEqual((await visible(owner)).sort(), ['Booking extranet', 'Supplier portal']);
         await as(owner, 'service_role');
         assert.equal(
           (await rpc('vault_secret_prepare', [owner, account, 'reveal', now()])).data?.ownerId,
           owner,
+        );
+        // An offer lapses when the leaver is unblocked or it expires.
+        await as(developer);
+        const unblocked = await offer(colleague, owner);
+        await block(colleague, false);
+        await as(owner);
+        assert.equal(
+          (await rpc('vault_transfer_offer_decide', [unblocked.data?.offerId, true])).error,
+          'OFFER_UNAVAILABLE',
+        );
+        await block(colleague, true);
+        await as(developer);
+        const expired = await offer(colleague, owner);
+        await superuser(
+          "update workstel_private.vault_transfer_offers set expires_at=now()-interval '1 minute' where id=$1",
+          [expired.data?.offerId],
+        );
+        await as(owner);
+        assert.deepEqual((await rpc('vault_transfer_offers')).data, []);
+        assert.equal(
+          (await rpc('vault_transfer_offer_decide', [expired.data?.offerId, true])).error,
+          'OFFER_UNAVAILABLE',
         );
       },
     );
@@ -301,18 +370,20 @@ test('Vault ownership moves without losing passwords, and department shares are 
       await db.exec('reset role');
       await db.exec(await readFile('infra/rollback-vault-offboarding-transfer.sql', 'utf8'));
       await as(developer);
-      // As before the fix, an active owner's accounts can be moved again.
+      // As before the fix, an active owner's accounts move at once again.
       assert.equal(
         (await rpc('vault_admin_transfer_accounts', [owner, colleague])).error,
         undefined,
       );
       await db.exec('reset role');
+      const kept = await db.query('select 1 from workstel_private.vault_transfer_offers_backup');
+      assert.ok(kept.rows.length > 0);
       await db.exec(
         await readFile('supabase/migrations/202612050002_vault_offboarding_transfer.sql', 'utf8'),
       );
       await as(developer);
       assert.equal(
-        (await rpc('vault_admin_transfer_accounts', [owner, colleague])).error,
+        (await rpc('vault_admin_offer_transfer', [owner, colleague])).error,
         'SOURCE_ACTIVE',
       );
     });
@@ -331,6 +402,12 @@ test('Vault ownership moves without losing passwords, and department shares are 
         'vault.ownership.transfer:success',
         'vault.ownership.list:success',
         'vault.ownership.list:denied',
+        'vault.ownership.offer:success',
+        'vault.ownership.offer:denied',
+        'vault.ownership.offer.decline:success',
+        'vault.ownership.offer.accept:success',
+        'vault.ownership.offer.accept:denied',
+        'vault.ownership.offer.decide:denied',
       ])
         assert.ok(events.includes(expected), expected);
     });

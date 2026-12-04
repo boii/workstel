@@ -9,6 +9,7 @@ import VaultAudit from '../components/VaultAudit.vue';
 import VaultSharing from '../components/VaultSharing.vue';
 import VaultSecretDialog from '../components/VaultSecretDialog.vue';
 import VaultUsernameCopy from '../components/VaultUsernameCopy.vue';
+import VaultTransferOffers from '../components/VaultTransferOffers.vue';
 import EmptyFilterChips from '../../../shared/empty-filter-chips.vue';
 import FilterGroup from '../../../shared/filter-group.vue';
 import UndoSnackbar from '../../../shared/undo-snackbar.vue';
@@ -501,7 +502,14 @@ onMounted(() => {
         icon="mdi-arrow-left"
         size="var(--workstel-icon-sm)"
       />{{ messages.back }}</button
-    ><ModulePage
+    ><VaultTransferOffers
+      @changed="
+        (message) => {
+          showNotice(message);
+          load(false, true);
+        }
+      "
+    /><ModulePage
       :title="messages.title"
       :description="countLabel"
       :loading="showSkeleton"

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseEntries, parseAudit, findAccount } from './live-api';
+import { parseEntries, parseAudit, findAccount, parseOffers } from './live-api';
 const hotel = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const id = '11111111-1111-4111-8111-111111111111';
 const entry = {
@@ -103,4 +103,27 @@ test('detail restoration follows authorized pagination and rejects foreign scope
     }),
   );
   assert.equal(pages, 20);
+});
+
+test('offer parser keeps only the fields the recipient needs and rejects malformed offers', () => {
+  const offer = {
+    id: '11111111-1111-4111-8111-111111111111',
+    fromEmail: 'leaver@example.com',
+    requestedByEmail: 'dev@example.com',
+    expiresAt: '2026-12-12T00:00:00Z',
+    accounts: [{ name: 'Booking extranet', departmentName: 'Front Office', ownerId: 'x' }],
+    notMovable: 1,
+    extra: 'dropped',
+  };
+  const [parsed] = parseOffers([offer]);
+  assert.deepEqual(parsed.accounts, [{ name: 'Booking extranet', departmentName: 'Front Office' }]);
+  assert.equal('extra' in parsed, false);
+  for (const broken of [
+    { ...offer, id: 'not-a-uuid' },
+    { ...offer, expiresAt: 'soon' },
+    { ...offer, notMovable: -1 },
+    { ...offer, accounts: [{ name: 1 }] },
+  ])
+    assert.throws(() => parseOffers([broken]));
+  assert.throws(() => parseOffers({}));
 });

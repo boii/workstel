@@ -160,3 +160,46 @@ export function parseAudit(data: unknown, hotelId: string): AuditEvent[] {
     };
   });
 }
+/** A leaver's accounts offered to the signed-in user by a developer (offboarding). */
+export interface TransferOffer {
+  id: string;
+  fromEmail: string;
+  requestedByEmail: string;
+  expiresAt: string;
+  accounts: { name: string; departmentName: string }[];
+  notMovable: number;
+}
+export function parseOffers(data: unknown): TransferOffer[] {
+  if (!Array.isArray(data) || data.length > 50) throw new VaultRequestError('INVALID_RESPONSE');
+  return data.map((raw) => {
+    if (
+      !raw ||
+      typeof raw.id !== 'string' ||
+      !uuid.test(raw.id) ||
+      typeof raw.fromEmail !== 'string' ||
+      typeof raw.requestedByEmail !== 'string' ||
+      typeof raw.expiresAt !== 'string' ||
+      !Number.isFinite(Date.parse(raw.expiresAt)) ||
+      !Number.isSafeInteger(raw.notMovable) ||
+      raw.notMovable < 0 ||
+      !Array.isArray(raw.accounts) ||
+      raw.accounts.length > 1000 ||
+      !raw.accounts.every(
+        (a: Record<string, unknown>) =>
+          a && typeof a.name === 'string' && typeof a.departmentName === 'string',
+      )
+    )
+      throw new VaultRequestError('INVALID_RESPONSE');
+    return {
+      id: raw.id,
+      fromEmail: raw.fromEmail,
+      requestedByEmail: raw.requestedByEmail,
+      expiresAt: raw.expiresAt,
+      accounts: raw.accounts.map((a: { name: string; departmentName: string }) => ({
+        name: a.name,
+        departmentName: a.departmentName,
+      })),
+      notMovable: raw.notMovable,
+    };
+  });
+}
