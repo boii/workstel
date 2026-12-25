@@ -85,15 +85,31 @@ const refrigerantWords: Record<string, ImportRow['refrigerant']> = {
   lainnya: 'other',
 };
 
+/** A comma inside a capacity such as "1,5 PK", which does not separate columns. */
+const decimalComma = /(?<=(?:^|[\s,"])\d{1,3}),(?=\d{1,2}\s*(?:pk|hp|kw|tr|ton)\b)/gi;
+/** Splits one line on its own separator: tabs, else semicolons, else commas. */
+function splitUnitLine(line: string) {
+  const parts = line.includes('\t')
+    ? line.split('\t')
+    : line.includes(';')
+      ? line.split(';')
+      : line
+          .replace(decimalComma, '\0')
+          .split(',')
+          .map((part) => part.replace('\0', ','));
+  // Spreadsheets quote a cell that contains a comma.
+  return parts.map((part) => part.trim().replace(/^"(.*)"$/, '$1'));
+}
+
 /** Parses pasted lines of "code, location, area, type, brand, capacity, refrigerant"
- * (tab, comma or semicolon separated). Only code and location are required. */
+ * (tab, semicolon or comma separated). Only code and location are required. */
 export function parseUnitLines(text: string) {
   const rows: ImportRow[] = [];
   const invalid: number[] = [];
   text.split(/\r?\n/).forEach((line, index) => {
     if (!line.trim()) return;
     const [code = '', location = '', area = '', type = '', brand = '', capacity = '', gas = ''] =
-      line.split(/\t|;|,/).map((part) => part.trim());
+      splitUnitLine(line);
     const typeKey = type.toLowerCase();
     const gasKey = gas.toLowerCase().replace(/[\s-]/g, '');
     const unitType = typeKey ? typeWords[typeKey] : 'split';
@@ -273,6 +289,54 @@ export function dueTasks(units: AcUnit[], today: string, horizonDays = 30): Task
       a.unit.code.localeCompare(b.unit.code, undefined, { numeric: true }),
   );
 }
+
+/** Natural order of area names ("Floor 2" before "Floor 10"); units without an area come last. */
+export function compareAreas(a: string, b: string) {
+  if (a === b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  return a.localeCompare(b, undefined, { numeric: true });
+}
+
+/** Tasks per area, keeping the order of the tasks within each area. */
+export function groupByArea(tasks: Task[]) {
+  const groups = new Map<string, Task[]>();
+  for (const task of tasks)
+    groups.set(task.unit.area, [...(groups.get(task.unit.area) ?? []), task]);
+  return [...groups]
+    .map(([area, items]) => ({ area, tasks: items }))
+    .sort((a, b) => compareAreas(a.area, b.area));
+}
+
+/** Units that are broken or need attention (a complaint or a bad reading): broken units first,
+ * then the most complaints. */
+export function attentionUnits(units: AcUnit[]) {
+  return units
+    .filter((unit) => !unit.archived && unit.condition !== 'normal')
+    .sort(
+      (a, b) =>
+        Number(b.condition === 'broken') - Number(a.condition === 'broken') ||
+        b.complaints60d - a.complaints60d ||
+        a.code.localeCompare(b.code, undefined, { numeric: true }),
+    );
+}
+
+/** A due filter cleaning can be recorded as done without the form. Not on a unit that needs
+ * attention: any normal service sets the unit back to normal and would hide the open problem. */
+export const canQuickFinish = (task: Pick<Task, 'bucket' | 'entry' | 'unit'>) =>
+  task.entry.type === 'filter' && canTake(task) && task.unit.condition === 'normal';
+
+/** The record a quick finish sends: the filter is cleaned, without issues or readings. */
+export const quickFilterInput = (): ServiceInput => ({
+  serviceType: 'filter',
+  items: { filter: 'ok' },
+  returnTemp: null,
+  supplyTemp: null,
+  pressurePsi: null,
+  currentAmp: null,
+  refrigerantAdded: false,
+  notes: '',
+});
 
 /** The current calendar day at the hotel (Western Indonesia Time), as the server uses. */
 export function hotelToday(now = new Date()) {

@@ -46,6 +46,22 @@
 .ac-section-title:first-of-type {
   margin-top: var(--workstel-space-1);
 }
+/* A task list follows an earlier section with the same gap as between toolbar and list. */
+.module-page-content > section + section .ac-section-title {
+  margin-top: var(--workstel-space-5);
+}
+.ac-more {
+  margin-top: var(--workstel-space-1);
+}
+.ac-area-title {
+  margin: var(--workstel-space-3) 0 var(--workstel-space-1_5);
+  font-size: var(--workstel-font-xs);
+  font-weight: var(--workstel-weight-semibold);
+  color: var(--workstel-text-secondary);
+}
+.ac-section-title + .ac-area-title {
+  margin-top: 0;
+}
 /* Status chips mapped to the shared status colours. */
 .ac-chip--neutral {
   background: var(--workstel-neutral-bg);
@@ -74,7 +90,7 @@
   color: var(--workstel-primary-text);
   font-weight: var(--workstel-weight-semibold);
 }
-.ac-flag {
+.list-row-status .ac-flag {
   color: var(--workstel-warning-text);
 }
 

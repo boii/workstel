@@ -2,6 +2,7 @@
 import { dialogWidth } from '../../../shared/dialog-widths';
 import { computed, ref, watch } from 'vue';
 import ModuleDialog from '../../../shared/module-dialog.vue';
+import OptionalFields from '../../../shared/optional-fields.vue';
 import {
   errorMessage,
   fill,
@@ -162,6 +163,17 @@ const fieldError = (field: ServiceField) => {
   if (!key) return '';
   return field === 'items' ? messages.value.itemsRequired : messages.value[key];
 };
+// Readings this service does not need stay behind a link until one is filled in.
+const showTemperatures = computed(
+  () => needsTemperatures(type.value) || !!returnTemp.value || !!supplyTemp.value,
+);
+const showOtherReadings = computed(
+  () =>
+    needsPressureAndCurrent(type.value) ||
+    !!pressure.value ||
+    !!current.value ||
+    refrigerantAdded.value,
+);
 const optionalHint = (required: boolean) => (required ? '' : messages.value.optional);
 </script>
 <template>
@@ -269,96 +281,108 @@ const optionalHint = (required: boolean) => (required ? '' : messages.value.opti
       </ul>
 
       <span class="field-label">{{ messages.readings }}</span>
-      <div class="ac-form-row">
-        <div>
-          <label
-            for="ac-service-temperatures"
-            class="ac-interval-label"
-            >{{ messages.returnTemp }}</label
-          ><v-text-field
-            id="ac-service-temperatures"
-            v-model="returnTemp"
-            :disabled="saving"
-            inputmode="decimal"
-            maxlength="5"
-            :hint="optionalHint(needsTemperatures(type))"
-            persistent-hint
-            :error-messages="fieldError('temperatures')"
-          />
+      <OptionalFields
+        :label="messages.addTemperatures"
+        :filled="showTemperatures"
+        :reset-key="open"
+      >
+        <div class="ac-form-row">
+          <div>
+            <label
+              for="ac-service-temperatures"
+              class="ac-interval-label"
+              >{{ messages.returnTemp }}</label
+            ><v-text-field
+              id="ac-service-temperatures"
+              v-model="returnTemp"
+              :disabled="saving"
+              inputmode="decimal"
+              maxlength="5"
+              :hint="optionalHint(needsTemperatures(type))"
+              persistent-hint
+              :error-messages="fieldError('temperatures')"
+            />
+          </div>
+          <div>
+            <label
+              for="ac-service-supply"
+              class="ac-interval-label"
+              >{{ messages.supplyTemp }}</label
+            ><v-text-field
+              id="ac-service-supply"
+              v-model="supplyTemp"
+              :disabled="saving"
+              inputmode="decimal"
+              maxlength="5"
+              :hint="
+                drop === null
+                  ? optionalHint(needsTemperatures(type))
+                  : fill(messages.temperatureDrop, { value: formatNumber(drop) })
+              "
+              persistent-hint
+            />
+          </div>
         </div>
-        <div>
-          <label
-            for="ac-service-supply"
-            class="ac-interval-label"
-            >{{ messages.supplyTemp }}</label
-          ><v-text-field
-            id="ac-service-supply"
-            v-model="supplyTemp"
-            :disabled="saving"
-            inputmode="decimal"
-            maxlength="5"
-            :hint="
-              drop === null
-                ? optionalHint(needsTemperatures(type))
-                : fill(messages.temperatureDrop, { value: formatNumber(drop) })
-            "
-            persistent-hint
-          />
+      </OptionalFields>
+      <OptionalFields
+        :label="messages.addOtherReadings"
+        :filled="showOtherReadings"
+        :reset-key="open"
+      >
+        <div class="ac-form-row">
+          <div>
+            <label
+              for="ac-service-pressurePsi"
+              class="ac-interval-label"
+              >{{ messages.pressurePsi }}</label
+            ><v-text-field
+              id="ac-service-pressurePsi"
+              v-model="pressure"
+              :disabled="saving"
+              inputmode="numeric"
+              maxlength="3"
+              :hint="
+                unit && range
+                  ? fill(messages.pressureHint, {
+                      gas: messages[refrigerantKeys[unit.refrigerant]],
+                      min: range[0],
+                      max: range[1],
+                    })
+                  : optionalHint(needsPressureAndCurrent(type))
+              "
+              persistent-hint
+              :error-messages="fieldError('pressurePsi')"
+            />
+          </div>
+          <div>
+            <label
+              for="ac-service-currentAmp"
+              class="ac-interval-label"
+              >{{ messages.currentAmp }}</label
+            ><v-text-field
+              id="ac-service-currentAmp"
+              v-model="current"
+              :disabled="saving"
+              inputmode="decimal"
+              maxlength="5"
+              :hint="
+                unit?.ratedCurrent
+                  ? fill(messages.currentHint, { value: formatNumber(unit.ratedCurrent) })
+                  : optionalHint(needsPressureAndCurrent(type))
+              "
+              persistent-hint
+              :error-messages="fieldError('currentAmp')"
+            />
+          </div>
         </div>
-      </div>
-      <div class="ac-form-row">
-        <div>
-          <label
-            for="ac-service-pressurePsi"
-            class="ac-interval-label"
-            >{{ messages.pressurePsi }}</label
-          ><v-text-field
-            id="ac-service-pressurePsi"
-            v-model="pressure"
-            :disabled="saving"
-            inputmode="numeric"
-            maxlength="3"
-            :hint="
-              unit && range
-                ? fill(messages.pressureHint, {
-                    gas: messages[refrigerantKeys[unit.refrigerant]],
-                    min: range[0],
-                    max: range[1],
-                  })
-                : optionalHint(needsPressureAndCurrent(type))
-            "
-            persistent-hint
-            :error-messages="fieldError('pressurePsi')"
-          />
-        </div>
-        <div>
-          <label
-            for="ac-service-currentAmp"
-            class="ac-interval-label"
-            >{{ messages.currentAmp }}</label
-          ><v-text-field
-            id="ac-service-currentAmp"
-            v-model="current"
-            :disabled="saving"
-            inputmode="decimal"
-            maxlength="5"
-            :hint="
-              unit?.ratedCurrent
-                ? fill(messages.currentHint, { value: formatNumber(unit.ratedCurrent) })
-                : optionalHint(needsPressureAndCurrent(type))
-            "
-            persistent-hint
-            :error-messages="fieldError('currentAmp')"
-          />
-        </div>
-      </div>
-      <v-checkbox
-        v-model="refrigerantAdded"
-        :label="messages.refrigerantAdded"
-        :disabled="saving"
-        hide-details
-        class="ac-checkbox"
-      />
+        <v-checkbox
+          v-model="refrigerantAdded"
+          :label="messages.refrigerantAdded"
+          :disabled="saving"
+          hide-details
+          class="ac-checkbox"
+        />
+      </OptionalFields>
 
       <v-alert
         v-if="reasons.length"

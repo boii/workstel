@@ -11,6 +11,7 @@ import { runtime } from '../../../config/runtime';
 import type { ModuleAssignment } from '../../../core/module-access';
 import AreasDialog from '../components/AreasDialog.vue';
 import ComplaintForm from '../components/ComplaintForm.vue';
+import FinishDialog from '../components/FinishDialog.vue';
 import ImportUnits from '../components/ImportUnits.vue';
 import ServiceForm from '../components/ServiceForm.vue';
 import UnitForm from '../components/UnitForm.vue';
@@ -44,7 +45,17 @@ import type {
   Technician,
   UnitInput,
 } from '../types';
-import { addDays, canTake, daysBetween, dueTasks, hotelToday } from '../validation';
+import {
+  addDays,
+  attentionUnits,
+  canQuickFinish,
+  canTake,
+  compareAreas,
+  daysBetween,
+  dueTasks,
+  groupByArea,
+  hotelToday,
+} from '../validation';
 import type { Task, TaskBucket } from '../validation';
 import '../styles.css';
 
@@ -74,6 +85,10 @@ const hotelScope = computed(() => scope.value.filter((row) => row.hotelId === ho
 const can = (departmentId: string, flag: 'canWrite' | 'canManage') =>
   hotelScope.value.some((row) => row.departmentId === departmentId && row[flag]);
 const managedDepartments = computed(() => hotelScope.value.filter((row) => row.canManage));
+// Units the user may report a complaint about.
+const reportableUnits = computed(() =>
+  units.value.filter((u) => !u.archived && can(u.departmentId, 'canWrite')).sort(byCode),
+);
 const canManageAny = computed(() => managedDepartments.value.length > 0);
 
 const tab = ref<'tasks' | 'units'>('tasks');
@@ -121,6 +136,7 @@ const dialogOpen = () =>
   formOpen.value ||
   importOpen.value ||
   serviceOpen.value ||
+  finishOpen.value ||
   complaintOpen.value ||
   workOpen.value ||
   areasOpen.value;
@@ -136,11 +152,7 @@ onBeforeUnmount(() => {
 });
 
 const byCode = (a: AcUnit, b: AcUnit) => a.code.localeCompare(b.code, undefined, { numeric: true });
-const areas = computed(() =>
-  [...new Set(units.value.map((u) => u.area))].sort((a, b) =>
-    a === b ? 0 : !a ? 1 : !b ? -1 : a.localeCompare(b, undefined, { numeric: true }),
-  ),
-);
+const areas = computed(() => [...new Set(units.value.map((u) => u.area))].sort(compareAreas));
 const matches = (unit: AcUnit) => {
   const text = search.value.trim().toLowerCase();
   return (
@@ -156,6 +168,17 @@ const visibleTasks = computed(() =>
     ? allTasks.value.filter((task) => task.unit.areaMine || task.entry.work?.mine)
     : allTasks.value,
 );
+// Broken units and units with a complaint or a bad reading come before the schedule.
+const allActionUnits = computed(() => attentionUnits(units.value.filter(matches)));
+const actionUnits = computed(() =>
+  taskScope.value === 'mine'
+    ? allActionUnits.value.filter(
+        (unit) => unit.areaMine || unit.schedule.some((e) => e.work?.mine),
+      )
+    : allActionUnits.value,
+);
+// My tasks leaves these out; a link names them so a problem without a technician is not missed.
+const otherActionCount = computed(() => allActionUnits.value.length - actionUnits.value.length);
 const bucketOrder: TaskBucket[] = ['overdue', 'week', 'upcoming'];
 const bucketTitles: Record<TaskBucket, 'overdue' | 'thisWeek' | 'upcoming'> = {
   overdue: 'overdue',
@@ -164,9 +187,14 @@ const bucketTitles: Record<TaskBucket, 'overdue' | 'thisWeek' | 'upcoming'> = {
 };
 const taskGroups = computed(() =>
   bucketOrder
-    .map((bucket) => ({ bucket, tasks: visibleTasks.value.filter((t) => t.bucket === bucket) }))
-    .filter((group) => group.tasks.length),
+    .map((bucket) => {
+      const tasks = visibleTasks.value.filter((t) => t.bucket === bucket);
+      return { bucket, count: tasks.length, areas: groupByArea(tasks) };
+    })
+    .filter((group) => group.count),
 );
+// Tasks are walked area by area; one chosen area needs no headings.
+const showAreaTitles = computed(() => areas.value.length > 1 && area.value === null);
 const visibleUnits = computed(() =>
   units.value
     .filter(
@@ -239,7 +267,9 @@ function resetFilters() {
 }
 
 const isEmpty = computed(() =>
-  tab.value === 'tasks' ? !taskGroups.value.length : !visibleUnits.value.length,
+  tab.value === 'tasks'
+    ? !taskGroups.value.length && !allActionUnits.value.length
+    : !visibleUnits.value.length,
 );
 const emptyTitle = computed(() => {
   if (!units.value.length) return messages.value.emptyTitle;
@@ -265,6 +295,15 @@ function workText(task: Pick<Task, 'entry'>) {
     name: shortName(work.userEmail),
   });
 }
+const conditionIcons: Record<Condition, string> = {
+  normal: 'mdi-air-conditioner',
+  attention: 'mdi-alert-outline',
+  broken: 'mdi-alert-octagon-outline',
+};
+const complaintText = (unit: AcUnit) =>
+  unit.complaints60d === 1
+    ? messages.value.complaintOne
+    : fill(messages.value.complaintsCount, { count: unit.complaints60d });
 const takenByOther = (task: Task) => task.entry.work?.state === 'claimed' && !task.entry.work.mine;
 const dueTone = (task: Task) =>
   task.bucket === 'overdue' ? 'danger' : task.bucket === 'week' ? 'warning' : 'neutral';
@@ -339,6 +378,7 @@ async function release(task: Task) {
 const selected = ref<AcUnit | null>(null);
 const selectedType = ref<ServiceType>('filter');
 const serviceOpen = ref(false);
+const finishOpen = ref(false);
 const complaintOpen = ref(false);
 const historyOpen = ref(false);
 const workOpen = ref(false);
@@ -349,7 +389,12 @@ function openService(unit: AcUnit, type: ServiceType = mostDue(unit)) {
   selectedType.value = type;
   serviceOpen.value = true;
 }
-function openComplaint(unit: AcUnit) {
+function openFinish(unit: AcUnit) {
+  selected.value = unit;
+  finishOpen.value = true;
+}
+/** Without a unit, the form asks which one. */
+function openComplaint(unit: AcUnit | null = null) {
   selected.value = unit;
   complaintOpen.value = true;
 }
@@ -395,18 +440,35 @@ async function recordService(input: ServiceInput, key: string) {
   await load(true);
   return saved;
 }
-async function recordComplaint(kind: ComplaintKind, note: string, key: string) {
-  await api.recordComplaint(hotelId.value, selected.value!, kind, note, key);
+async function recordComplaint(unit: AcUnit, kind: ComplaintKind, note: string, key: string) {
+  await api.recordComplaint(hotelId.value, unit, kind, note, key);
   showNotice(messages.value.complaintSaved);
   await load(true);
 }
 const loadHistory = (before: HistoryCursor | null, signal: AbortSignal) =>
   api.unitHistory(hotelId.value, selected.value!, before, signal);
+const canFinish = (task: Task) =>
+  canQuickFinish(task) && !takenByOther(task) && can(task.unit.departmentId, 'canWrite');
 function taskMenu(task: Task) {
   const rows: { key: string; icon: string; title: string; run: () => void }[] = [];
   const write = can(task.unit.departmentId, 'canWrite');
   const manage = can(task.unit.departmentId, 'canManage');
   const work = task.entry.work;
+  // Done replaces Take task as the row's button; taking it stays possible here.
+  if (canFinish(task) && work?.state !== 'claimed')
+    rows.push({
+      key: 'claim',
+      icon: 'mdi-hand-back-right-outline',
+      title: messages.value.claim,
+      run: () => void claim(task),
+    });
+  if (canFinish(task) && work?.mine)
+    rows.push({
+      key: 'record',
+      icon: 'mdi-wrench-outline',
+      title: messages.value.recordService,
+      run: () => openService(task.unit, task.entry.type),
+    });
   if (write && (!takenByOther(task) || manage) && work?.mine)
     rows.push({
       key: 'postpone',
@@ -512,6 +574,39 @@ async function areasChanged(text: string) {
   showNotice(text);
   await load(true);
 }
+function unitMenu(unit: AcUnit) {
+  const rows: { key: string; icon: string; title: string; run: () => void }[] = [];
+  if (!can(unit.departmentId, 'canWrite')) return rows;
+  const broken = unit.condition === 'broken';
+  if (!unit.archived)
+    rows.push({
+      key: 'complaint',
+      icon: 'mdi-message-alert-outline',
+      title: messages.value.reportComplaint,
+      run: () => openComplaint(unit),
+    });
+  if (!can(unit.departmentId, 'canManage')) return rows;
+  rows.push({
+    key: 'edit',
+    icon: 'mdi-pencil-outline',
+    title: messages.value.editUnit,
+    run: () => openForm(unit),
+  });
+  if (!unit.archived)
+    rows.push({
+      key: 'condition',
+      icon: broken ? 'mdi-check-circle-outline' : 'mdi-alert-octagon-outline',
+      title: broken ? messages.value.markNormal : messages.value.markBroken,
+      run: () => void setUnitState(unit, broken ? 'normal' : 'broken'),
+    });
+  rows.push({
+    key: 'archive',
+    icon: unit.archived ? 'mdi-archive-arrow-up-outline' : 'mdi-archive-outline',
+    title: unit.archived ? messages.value.restore : messages.value.archive,
+    run: () => void setUnitState(unit, unit.archived ? 'restore' : 'archive'),
+  });
+  return rows;
+}
 
 const areaItems = computed(() => [
   { value: null, title: messages.value.allAreas },
@@ -529,6 +624,8 @@ const scopeItems = computed(() => [
   { value: 'all', title: messages.value.scopeAll },
   { value: 'mine', title: messages.value.scopeMine },
 ]);
+// Reporting a complaint is the page's main action; Manage takes over while there is nothing to report.
+const manageIsPrimary = computed(() => !loading.value && !reportableUnits.value.length);
 const description = computed(
   () =>
     units.value.length +
@@ -569,8 +666,9 @@ const description = computed(
           ><template #activator="{ props: menu }"
             ><v-btn
               v-bind="menu"
-              color="primary"
-              class="module-primary-action"
+              :color="manageIsPrimary ? 'primary' : undefined"
+              :variant="manageIsPrimary ? 'flat' : 'text'"
+              :class="{ 'module-primary-action': manageIsPrimary }"
               prepend-icon="mdi-air-conditioner"
               append-icon="mdi-chevron-down"
               >{{ messages.manage }}</v-btn
@@ -584,8 +682,15 @@ const description = computed(
             @click="importOpen = true" /><v-list-item
             :prepend-icon="showArchived ? 'mdi-eye-off-outline' : 'mdi-archive-eye-outline'"
             :title="showArchived ? messages.hideArchived : messages.showArchived"
-            @click="showArchived = !showArchived"
-        /></ActionMenu>
+            @click="showArchived = !showArchived" /></ActionMenu
+        ><v-btn
+          v-if="reportableUnits.length"
+          color="primary"
+          class="module-primary-action"
+          prepend-icon="mdi-message-alert-outline"
+          @click="openComplaint()"
+          >{{ messages.reportComplaint }}</v-btn
+        >
       </template>
       <template #toolbar>
         <v-alert
@@ -677,61 +782,56 @@ const description = computed(
       </template>
 
       <template v-if="tab === 'tasks'">
-        <section
-          v-for="group in taskGroups"
-          :key="group.bucket"
-        >
+        <section v-if="allActionUnits.length">
           <h2 class="ac-section-title">
-            {{ messages[bucketTitles[group.bucket]] }} · {{ group.tasks.length }}
+            {{ messages.needsAction
+            }}<template v-if="actionUnits.length"> · {{ actionUnits.length }}</template>
           </h2>
-          <ul class="list-rows">
+          <ul
+            v-if="actionUnits.length"
+            class="list-rows"
+          >
             <ListRow
-              v-for="task in group.tasks"
-              :key="taskKey(task.unit, task.entry.type)"
-              :icon="serviceIcons[task.entry.type]"
+              v-for="unit in actionUnits"
+              :key="unit.id"
+              :icon="conditionIcons[unit.condition]"
             >
-              <strong>{{ task.unit.code }} · {{ task.unit.location }}</strong>
-              <small
-                >{{ messages[serviceKeys[task.entry.type]] }} ·
-                {{ task.unit.area || messages.noArea }}</small
-              >
+              <strong>{{ unit.code }} · {{ unit.location }}</strong>
+              <small>{{ unitDetails(unit) }}</small>
               <template #status>
                 <span
                   class="list-row-chip"
-                  :class="'ac-chip--' + dueTone(task)"
-                  >{{ dueLabel(messages, task.daysLeft) }}</span
+                  :class="'ac-chip--' + conditionTones[unit.condition]"
+                  >{{ messages[conditionKeys[unit.condition]] }}</span
                 >
                 <small
-                  v-if="task.entry.work"
-                  class="ac-work"
-                  :class="{ 'ac-work--mine': task.entry.work.mine }"
-                  >{{ workText(task) }}</small
+                  v-if="unit.complaints60d"
+                  class="ac-flag"
+                  >{{ complaintText(unit) }}</small
                 >
-                <small v-else-if="!task.entry.lastDoneAt">{{ messages.neverServiced }}</small>
               </template>
               <template #actions>
                 <v-btn
-                  v-if="task.entry.work?.mine && can(task.unit.departmentId, 'canWrite')"
+                  v-if="can(unit.departmentId, 'canWrite')"
                   variant="tonal"
                   class="row-primary-action"
                   prepend-icon="mdi-wrench-outline"
-                  :aria-label="messages.recordService + ' — ' + task.unit.code"
-                  @click="openService(task.unit, task.entry.type)"
+                  :aria-label="messages.recordService + ' — ' + unit.code"
+                  @click="openService(unit)"
                   >{{ messages.recordService }}</v-btn
                 ><v-btn
-                  v-else-if="
-                    canTake(task) && !takenByOther(task) && can(task.unit.departmentId, 'canWrite')
-                  "
-                  variant="tonal"
-                  class="row-primary-action"
-                  prepend-icon="mdi-hand-back-right-outline"
-                  :loading="busy.has(taskKey(task.unit, task.entry.type))"
-                  :aria-label="messages.claim + ' — ' + task.unit.code"
-                  @click="claim(task)"
-                  >{{ messages.claim }}</v-btn
-                ><ActionMenu :label="messages.moreActions + ' — ' + task.unit.code"
+                  variant="text"
+                  class="row-secondary-action"
+                  prepend-icon="mdi-history"
+                  :aria-label="messages.history + ' — ' + unit.code"
+                  :title="messages.history"
+                  @click="openHistory(unit)"
+                  >{{ messages.history }}</v-btn
+                ><ActionMenu
+                  v-if="unitMenu(unit).length"
+                  :label="messages.moreActions + ' — ' + unit.code"
                   ><v-list-item
-                    v-for="item in taskMenu(task)"
+                    v-for="item in unitMenu(unit)"
                     :key="item.key"
                     :prepend-icon="item.icon"
                     :title="item.title"
@@ -740,6 +840,107 @@ const description = computed(
               </template>
             </ListRow>
           </ul>
+          <v-btn
+            v-if="otherActionCount"
+            variant="text"
+            color="primary"
+            size="small"
+            class="ac-more"
+            @click="taskScope = 'all'"
+            >{{ fill(messages.moreInOtherAreas, { count: otherActionCount }) }}</v-btn
+          >
+        </section>
+        <section
+          v-for="group in taskGroups"
+          :key="group.bucket"
+        >
+          <h2 class="ac-section-title">
+            {{ messages[bucketTitles[group.bucket]] }} · {{ group.count }}
+          </h2>
+          <template
+            v-for="section in group.areas"
+            :key="section.area"
+            ><h3
+              v-if="showAreaTitles"
+              class="ac-area-title"
+            >
+              {{ section.area || messages.noArea }} · {{ section.tasks.length }}
+            </h3>
+            <ul class="list-rows">
+              <ListRow
+                v-for="task in section.tasks"
+                :key="taskKey(task.unit, task.entry.type)"
+                :icon="serviceIcons[task.entry.type]"
+              >
+                <strong>{{ task.unit.code }} · {{ task.unit.location }}</strong>
+                <small
+                  >{{ messages[serviceKeys[task.entry.type]]
+                  }}<template v-if="!showAreaTitles">
+                    · {{ task.unit.area || messages.noArea }}</template
+                  ></small
+                >
+                <template #status>
+                  <span
+                    class="list-row-chip"
+                    :class="'ac-chip--' + dueTone(task)"
+                    >{{ dueLabel(messages, task.daysLeft) }}</span
+                  >
+                  <small
+                    v-if="task.entry.work"
+                    class="ac-work"
+                    :class="{ 'ac-work--mine': task.entry.work.mine }"
+                    >{{ workText(task) }}</small
+                  >
+                  <small v-else-if="!task.entry.lastDoneAt">{{ messages.neverServiced }}</small>
+                  <small
+                    v-if="task.unit.condition !== 'normal'"
+                    class="ac-flag"
+                    >{{ messages[conditionKeys[task.unit.condition]] }}</small
+                  >
+                </template>
+                <template #actions>
+                  <v-btn
+                    v-if="canFinish(task)"
+                    variant="tonal"
+                    class="row-primary-action"
+                    prepend-icon="mdi-check"
+                    :loading="busy.has(taskKey(task.unit, task.entry.type))"
+                    :aria-label="messages.finish + ' — ' + task.unit.code"
+                    @click="openFinish(task.unit)"
+                    >{{ messages.finish }}</v-btn
+                  ><v-btn
+                    v-else-if="task.entry.work?.mine && can(task.unit.departmentId, 'canWrite')"
+                    variant="tonal"
+                    class="row-primary-action"
+                    prepend-icon="mdi-wrench-outline"
+                    :aria-label="messages.recordService + ' — ' + task.unit.code"
+                    @click="openService(task.unit, task.entry.type)"
+                    >{{ messages.recordService }}</v-btn
+                  ><v-btn
+                    v-else-if="
+                      canTake(task) &&
+                      !takenByOther(task) &&
+                      can(task.unit.departmentId, 'canWrite')
+                    "
+                    variant="tonal"
+                    class="row-primary-action"
+                    prepend-icon="mdi-hand-back-right-outline"
+                    :loading="busy.has(taskKey(task.unit, task.entry.type))"
+                    :aria-label="messages.claim + ' — ' + task.unit.code"
+                    @click="claim(task)"
+                    >{{ messages.claim }}</v-btn
+                  ><ActionMenu :label="messages.moreActions + ' — ' + task.unit.code"
+                    ><v-list-item
+                      v-for="item in taskMenu(task)"
+                      :key="item.key"
+                      :prepend-icon="item.icon"
+                      :title="item.title"
+                      @click="item.run()"
+                  /></ActionMenu>
+                </template>
+              </ListRow>
+            </ul>
+          </template>
         </section>
       </template>
 
@@ -767,11 +968,7 @@ const description = computed(
             <small
               v-if="unit.complaints60d"
               class="ac-flag"
-              >{{
-                unit.complaints60d === 1
-                  ? messages.complaintOne
-                  : fill(messages.complaintsCount, { count: unit.complaints60d })
-              }}</small
+              >{{ complaintText(unit) }}</small
             >
             <small
               v-if="unit.refills90d > 1"
@@ -797,33 +994,15 @@ const description = computed(
               @click="openHistory(unit)"
               >{{ messages.history }}</v-btn
             ><ActionMenu
-              v-if="can(unit.departmentId, 'canWrite')"
+              v-if="unitMenu(unit).length"
               :label="messages.moreActions + ' — ' + unit.code"
               ><v-list-item
-                v-if="!unit.archived"
-                prepend-icon="mdi-message-alert-outline"
-                :title="messages.reportComplaint"
-                @click="openComplaint(unit)" /><template v-if="can(unit.departmentId, 'canManage')"
-                ><v-list-item
-                  prepend-icon="mdi-pencil-outline"
-                  :title="messages.editUnit"
-                  @click="openForm(unit)" /><v-list-item
-                  v-if="!unit.archived"
-                  :prepend-icon="
-                    unit.condition === 'broken'
-                      ? 'mdi-check-circle-outline'
-                      : 'mdi-alert-octagon-outline'
-                  "
-                  :title="unit.condition === 'broken' ? messages.markNormal : messages.markBroken"
-                  @click="
-                    setUnitState(unit, unit.condition === 'broken' ? 'normal' : 'broken')
-                  " /><v-list-item
-                  :prepend-icon="
-                    unit.archived ? 'mdi-archive-arrow-up-outline' : 'mdi-archive-outline'
-                  "
-                  :title="unit.archived ? messages.restore : messages.archive"
-                  @click="setUnitState(unit, unit.archived ? 'restore' : 'archive')" /></template
-            ></ActionMenu>
+                v-for="item in unitMenu(unit)"
+                :key="item.key"
+                :prepend-icon="item.icon"
+                :title="item.title"
+                @click="item.run()"
+            /></ActionMenu>
           </template>
         </ListRow>
       </ul>
@@ -836,9 +1015,15 @@ const description = computed(
       :today="today"
       :record="recordService"
     />
+    <FinishDialog
+      v-model="finishOpen"
+      :unit="selected"
+      :record="recordService"
+    />
     <ComplaintForm
       v-model="complaintOpen"
       :unit="selected"
+      :units="reportableUnits"
       :record="recordComplaint"
     />
     <UnitHistory

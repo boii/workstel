@@ -4,13 +4,17 @@ import { ModuleRequestError } from '../../core/module-rpc';
 import { createLiveAcCareApi, parseHistory, parseUnits } from './live-api';
 import type { ServiceInput } from './types';
 import {
+  attentionUnits,
+  canQuickFinish,
   canTake,
   defaultIntervals,
   dueTasks,
   earlyService,
+  groupByArea,
   parseNumber,
   parseUnitLines,
   previewReasons,
+  quickFilterInput,
   validateService,
   validateUnit,
 } from './validation';
@@ -109,6 +113,88 @@ test('unit validation and import parsing mirror the server rules', () => {
   assert.equal(parseNumber('12,5'), 12.5);
   assert.equal(parseNumber(''), null);
   assert.equal(parseNumber('abc'), undefined);
+});
+
+test('import keeps a decimal comma in the capacity', () => {
+  const capacity = (line: string) => {
+    const { rows, invalid } = parseUnitLines(line);
+    assert.deepEqual(invalid, [], line);
+    return [rows[0].brand, rows[0].capacity, rows[0].refrigerant];
+  };
+  const expected = ['Daikin', '1,5 PK', 'r410a'];
+  assert.deepEqual(capacity('512-A, Kamar 512, Lantai 5, split, Daikin, 1,5 PK, R410A'), expected);
+  assert.deepEqual(capacity('512-A,Kamar 512,Lantai 5,split,Daikin,1,5pk,R410A')[1], '1,5pk');
+  assert.deepEqual(capacity('512-A,Kamar 512,Lantai 5,split,Daikin,"1,5 PK",R410A'), expected);
+  assert.deepEqual(capacity('512-A;Kamar 512;Lantai 5;split;Daikin;1,5 PK;R410A'), expected);
+  assert.deepEqual(capacity('512-A\tKamar 512\tLantai 5\tsplit\tDaikin\t1,5 PK\tR410A'), expected);
+  assert.deepEqual(capacity('512-A,Kamar 512,Lantai 5,split,Daikin,2 PK,R410A')[1], '2 PK');
+  // Commas between numbers in other columns still separate them.
+  const [numbers] = parseUnitLines('101,102,5,split').rows;
+  assert.deepEqual([numbers.code, numbers.location, numbers.area], ['101', '102', '5']);
+  // A comma inside a cell pasted from a spreadsheet stays in that cell.
+  assert.equal(parseUnitLines('A1\tLobby, left\tGround').rows[0].location, 'Lobby, left');
+});
+
+test('units with a problem are listed first, broken ones on top', () => {
+  const [unit] = parseUnits([row], hotel);
+  const make = (code: string, extra: Partial<typeof unit>) => ({
+    ...unit,
+    id: code,
+    code,
+    ...extra,
+  });
+  assert.deepEqual(
+    attentionUnits([
+      make('1', {}),
+      make('10', { condition: 'attention' }),
+      make('2', { condition: 'attention' }),
+      make('3', { condition: 'attention', complaints60d: 2 }),
+      make('4', { condition: 'broken' }),
+      make('5', { condition: 'broken', archived: true }),
+    ]).map((u) => u.code),
+    ['4', '3', '2', '10'],
+  );
+});
+
+test('tasks are grouped per area in natural order, units without an area last', () => {
+  const [unit] = parseUnits([row], hotel);
+  const make = (code: string, area: string, dueOn: string) => ({
+    ...unit,
+    id: code,
+    code,
+    area,
+    schedule: [{ ...unit.schedule[0], dueOn }],
+  });
+  const tasks = dueTasks(
+    [
+      make('1', '', '2026-11-01'),
+      make('2', 'Floor 10', '2026-11-02'),
+      make('3', 'Floor 2', '2026-11-20'),
+      make('4', 'Floor 2', '2026-11-10'),
+    ],
+    '2026-11-25',
+  );
+  assert.deepEqual(
+    groupByArea(tasks).map((group) => [group.area, group.tasks.map((t) => t.unit.code)]),
+    [
+      ['Floor 2', ['4', '3']],
+      ['Floor 10', ['2']],
+      ['', ['1']],
+    ],
+  );
+});
+
+test('only a due filter cleaning on a normal unit can be finished without the form', () => {
+  const [unit] = parseUnits([row], hotel);
+  const [task] = dueTasks([unit], '2026-11-25');
+  assert.equal(task.entry.type, 'filter');
+  assert.equal(canQuickFinish(task), true);
+  assert.equal(canQuickFinish({ ...task, bucket: 'upcoming' }), false);
+  assert.equal(canQuickFinish({ ...task, entry: unit.schedule[1] }), false);
+  // A normal service would clear the open complaint.
+  for (const condition of ['attention', 'broken'] as const)
+    assert.equal(canQuickFinish({ ...task, unit: { ...unit, condition } }), false);
+  assert.deepEqual(validateService(quickFilterInput(), unit), {});
 });
 
 test('service validation asks for readings and notes before the server does', () => {

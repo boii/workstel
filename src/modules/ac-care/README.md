@@ -34,6 +34,9 @@ Every call records `ac-care.*` audit events with actor, scope, resource and outc
 - A due day is the hotel day of the last service of that kind (or a larger one) plus the interval. A unit never serviced starts on the day it was registered, so importing 200 units does not make everything overdue at once.
 - The Tasks tab shows services due within 30 days. When a larger service is due no later than a smaller one, only the larger one is listed. Take task appears only for tasks that are overdue or due within 7 days; upcoming tasks are shown for planning (the server does not enforce this).
 - Recording a service that is due more than 7 days ahead shows when it is next due and when it was last recorded, and requires a reason in Notes (for example a guest complaint). After saving, the notice names the next due day. The server does not enforce this.
+- Units that are broken or need attention are listed first on the Tasks tab under **Needs action**, broken units on top, then the most complaints. Their scheduled services stay in the lists below with the condition shown. In My tasks, a link counts the problem units in other areas, so a unit without a technician is not missed.
+- Below that, tasks are grouped by urgency and then by area, in natural order (Floor 2 before Floor 10); units without an area come last.
+- A due filter cleaning on a normal unit has a **Done** button with one confirmation, because service records cannot be undone. It sends the same record as the form: filter OK, no readings, no notes. Units that are broken or need attention do not get it: any normal service sets the unit back to normal and would hide the open problem. Take task and Record service stay in the row menu.
 - A claim lasts eight hours, then the task is free again. Another technician cannot take or record a claimed task; a supervisor can.
 
 ## Readings and results
@@ -46,11 +49,15 @@ Routine, major and annual services require return and supply air temperatures; m
 - the current is more than 10% above the unit's rated current, or
 - refrigerant was added again within 90 days.
 
+The form shows only the readings the chosen service requires; the others stay behind an "Add …" link and remain visible once filled in.
+
 These thresholds are general rules of thumb for comfort cooling, fixed in v1. The Chief Engineer should confirm them for the hotel's equipment before staff rely on them. Attention requires notes and sets the unit's condition; a normal service sets it back to normal.
 
 ## Frontend
 
-`pages/ModuleListPage.vue` uses `live-api.ts` in production and `demo-api.ts` (in memory) in demo mode. Technicians with an area start on **My tasks**; others start on all tasks. Staff are shown by the part of their email before @, because reading profile display names needs its own approved contract (see `docs/MODULE_STANDARD.md`).
+`pages/ModuleListPage.vue` uses `live-api.ts` in production and `demo-api.ts` (in memory) in demo mode. Technicians with an area start on **My tasks**; others start on all tasks. **Report complaint** is the page's primary action for everyone who can write and asks for the unit; from a unit's row menu the unit is already chosen.
+
+Import splits each pasted line on tabs, else semicolons, else commas. In a comma-separated line, a decimal comma in the capacity (`1,5 PK`) does not start a new column. Staff are shown by the part of their email before @, because reading profile display names needs its own approved contract (see `docs/MODULE_STANDARD.md`).
 
 ## Not implemented
 

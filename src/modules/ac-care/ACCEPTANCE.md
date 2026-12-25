@@ -18,6 +18,19 @@
 - [x] Demo mode uses in-memory sample data with the same rules.
 - [x] Desktop and 390px mobile checked in demo mode, English and Indonesian: tasks, take task, record service with an attention reading, units list, areas dialog; no horizontal page overflow.
 
+## Easier daily use (25 December 2026)
+
+Frontend only: no migration and no change to the server rules.
+
+- [x] Broken units and units that need attention are listed first on the Tasks tab; My tasks links to those in other areas.
+- [x] A due filter cleaning on a normal unit is recorded in two taps (Done, then confirm).
+- [x] The service form shows only the readings the chosen service requires.
+- [x] Tasks are grouped by area within each urgency group.
+- [x] Report complaint is a visible page button with a unit search.
+- [x] Import accepts `1,5 PK` in comma, semicolon and tab separated lines.
+- [x] Checked in demo mode at 1280px and 390px, English and Indonesian; no horizontal page overflow.
+- [ ] Signed-in check on the live server with a technician and a supervisor account.
+
 ## Required before staff use
 
 - [x] Operator applies `202611250001_ac_care.sql` on the hotel server after a backup (reported applied by the operator on 25 November 2026; not seen by Claude, see `docs/DEPLOYMENT.md`).

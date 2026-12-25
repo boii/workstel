@@ -7,19 +7,30 @@ import type { AcUnit, ComplaintKind } from '../types';
 
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{
+  /** The unit of the row, or null to let the user pick one of `units`. */
   unit: AcUnit | null;
-  record: (kind: ComplaintKind, note: string, idempotencyKey: string) => Promise<void>;
+  units: AcUnit[];
+  record: (
+    unit: AcUnit,
+    kind: ComplaintKind,
+    note: string,
+    idempotencyKey: string,
+  ) => Promise<void>;
 }>();
 const messages = useAcCareMessages();
+const unitId = ref<string | null>(null);
+const unitError = ref('');
 const kind = ref<ComplaintKind>('not-cold');
 const note = ref('');
 const noteError = ref('');
 const saving = ref(false);
 const failure = ref('');
-const dirty = computed(() => kind.value !== 'not-cold' || !!note.value.trim());
+const dirty = computed(() => !!unitId.value || kind.value !== 'not-cold' || !!note.value.trim());
 let idempotencyKey = '';
 watch(open, (value) => {
   if (!value) return;
+  unitId.value = null;
+  unitError.value = '';
   kind.value = 'not-cold';
   note.value = '';
   noteError.value = '';
@@ -27,13 +38,19 @@ watch(open, (value) => {
   idempotencyKey = crypto.randomUUID();
 });
 async function submit() {
-  if (saving.value || !props.unit) return;
+  if (saving.value) return;
+  const unit = props.unit ?? props.units.find((row) => row.id === unitId.value);
+  unitError.value = unit ? '' : messages.value.required;
   noteError.value =
     kind.value === 'other' && !note.value.trim()
       ? messages.value.required
       : note.value.length > 500
         ? messages.value.tooLong
         : '';
+  if (!unit) {
+    document.getElementById('ac-complaint-unit')?.focus();
+    return;
+  }
   if (noteError.value) {
     document.getElementById('ac-complaint-note')?.focus();
     return;
@@ -41,7 +58,7 @@ async function submit() {
   saving.value = true;
   failure.value = '';
   try {
-    await props.record(kind.value, note.value, idempotencyKey);
+    await props.record(unit, kind.value, note.value, idempotencyKey);
     open.value = false;
   } catch (error) {
     failure.value = errorMessage(messages.value, error);
@@ -49,6 +66,9 @@ async function submit() {
     saving.value = false;
   }
 }
+const unitItems = computed(() =>
+  props.units.map((row) => ({ value: row.id, title: row.code + ' · ' + row.location })),
+);
 const kindItems = computed(() =>
   complaintKinds.map((value) => ({ value, title: messages.value[complaintKeys[value]] })),
 );
@@ -73,9 +93,25 @@ const kindItems = computed(() =>
         class="mb-4"
         >{{ failure }}</v-alert
       >
+      <template v-if="!unit"
+        ><label
+          for="ac-complaint-unit"
+          class="field-label ac-first-label"
+          >{{ messages.complaintUnit }}</label
+        ><v-autocomplete
+          id="ac-complaint-unit"
+          v-model="unitId"
+          :items="unitItems"
+          :placeholder="messages.search"
+          :no-data-text="messages.noResults"
+          :disabled="saving"
+          :error-messages="unitError"
+          @update:model-value="unitError = ''"
+      /></template>
       <label
         for="ac-complaint-kind"
-        class="field-label ac-first-label"
+        class="field-label"
+        :class="{ 'ac-first-label': unit }"
         >{{ messages.complaintKind }}</label
       ><v-select
         id="ac-complaint-kind"

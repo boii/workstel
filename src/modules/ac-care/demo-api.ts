@@ -148,6 +148,16 @@ export function createDemoAcCareApi(): AcCareApi {
     addService(unit, 'routine', Number(routine), 'budi@example.com');
     addService(unit, 'filter', Number(filter), 'budi@example.com');
   });
+  const leaking = units.find((u) => u.code === '201')!;
+  leaking.condition = 'attention';
+  history.get(leaking.id)!.push({
+    kind: 'complaint',
+    id: crypto.randomUUID(),
+    at: daysAgo(0.1),
+    byEmail: 'frontoffice@example.com',
+    complaint: 'leak',
+    notes: 'Water drips on the desk.',
+  });
   const lobby = addUnit('LOBBY-1', 'Lobby', 'Public area', {
     unitType: 'cassette',
     capacity: '5 PK',

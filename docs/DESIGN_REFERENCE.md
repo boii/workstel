@@ -297,3 +297,11 @@ Labelled secondary actions that stand alone in a section (not a row action, not 
 - **Dialog footers and `:dirty`:** Settings' Change password dialog renders its actions in `ModuleDialog`'s `#actions="{ close }"` footer with `:busy` and `:dirty` (while the required sign-in password change keeps its inline card actions), and `VaultSecretDialog` and `_template` also wire `:dirty` and `close`.
 - **Shell-only keyboard shortcuts:** Bin Card, Documents, Vehicle Checklist and Sales CRM no longer register page-level `useShortcuts` or mount `KeyboardShortcuts`, matching Vault and Room Turnaround. In `App.vue`, `?` and `Escape` work across the authenticated workspace while `/` focuses the module search only on `Dashboard` and `Favorites`.
 - **Audit and automated checks:** `VaultAudit` matches the platform audit log (`maxlength="150"` on search and `<wbr />` breaks on dotted action names), and `npm run modules:check` validates shell (`src/i18n`) and admin (`src/admin/locales`) locale parity as well as `package.json` test runner coverage for all `*.test.{ts,mjs}` files.
+
+## AC Care daily use — 25 December 2026
+
+- **Needs action first:** broken units and units that need attention have their own section above the scheduled tasks, with the condition chip and complaint count.
+- **Area subheadings:** inside each urgency group, tasks are split by area under a small secondary heading (`.ac-area-title`). The area leaves the row text while the headings show.
+- **Quick finish:** a due filter cleaning has a tonal Done button and one `ModuleDialog` confirmation, because service records cannot be undone.
+- **Page action:** Report complaint is the filled heading action and floats on phones. Manage becomes a text button and is filled only while there is no unit to report.
+- **Readings:** `OptionalFields` folds the readings a service does not require.
