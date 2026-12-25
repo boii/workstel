@@ -69,6 +69,8 @@ export default {
     'Belum disimpan. AC ini sekarang ada keluhan atau rusak. Lihat di bagian Perlu ditangani sebelum mencatat servis.',
   finishChanged:
     'Belum disimpan. Tugas ini sudah berubah: diambil orang lain atau sudah tidak jatuh tempo. Daftar sudah diperbarui.',
+  finishUnsure:
+    'Mungkin sudah tersimpan, tetapi data AC ini sudah berubah. Cek Riwayat AC ini sebelum mencatat servis lagi.',
   finishBack: 'Kembali ke tugas',
   postpone: 'Tunda',
   release: 'Lepas tugas',

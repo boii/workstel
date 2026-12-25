@@ -25,6 +25,7 @@ Frontend only: no migration and no change to the server rules.
 - [x] Broken units and units that need attention are listed first on the Tasks tab; My tasks links to those in other areas.
 - [x] A due filter cleaning on a normal unit is recorded in two taps (Done, then confirm).
 - [x] Quick finish saves nothing when the unit got a complaint or a fault, or was taken by someone else, while the dialog was open.
+- [x] When that happens on a retry, the warning says that the first try may already be saved and points to History.
 - [x] A complaint sent again for another unit in the same dialog is recorded for that unit.
 - [x] Needs action shows who has taken a service of the unit.
 - [x] The service form shows only the readings the chosen service requires.

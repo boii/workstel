@@ -68,6 +68,8 @@ export default {
     'Not saved. This AC now has a complaint or a fault. See it under Needs action before you record a service.',
   finishChanged:
     'Not saved. This task has changed: someone else took it, or it is no longer due. The list is up to date now.',
+  finishUnsure:
+    'This may already be saved, and the AC has changed since. Check its History before you record the service again.',
   finishBack: 'Back to tasks',
   postpone: 'Postpone',
   release: 'Release task',

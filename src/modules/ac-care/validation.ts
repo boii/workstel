@@ -332,12 +332,13 @@ export const takenByOther = (entry: Pick<ScheduleEntry, 'work'>) =>
 
 /** Checks a quick finish against a list loaded just before saving, because the list on screen can
  * be older than a new complaint. A retry may find its own first record, so it can be no longer due;
- * the same idempotency key then returns that record. */
+ * the same idempotency key then returns that record. A retry that is stopped is 'unsure': the first
+ * try may have been saved. */
 export function checkQuickFinish(units: AcUnit[], unitId: string, today: string, retry: boolean) {
   const unit = units.find((row) => row.id === unitId);
-  if (unit && !unit.archived && unit.condition !== 'normal') return 'problem';
+  if (unit && !unit.archived && unit.condition !== 'normal') return retry ? 'unsure' : 'problem';
   const entry = unit?.schedule.find((row) => row.type === 'filter');
-  if (!unit || unit.archived || !entry || takenByOther(entry)) return 'changed';
+  if (!unit || unit.archived || !entry || takenByOther(entry)) return retry ? 'unsure' : 'changed';
   return retry || dueTasks([unit], today).some(canQuickFinish) ? 'ok' : 'changed';
 }
 

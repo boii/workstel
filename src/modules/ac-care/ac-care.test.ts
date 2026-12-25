@@ -209,12 +209,14 @@ test('a quick finish is checked against the newly loaded unit', () => {
   // A complaint or a fault that came in while the dialog was open, also before a retry.
   for (const condition of ['attention', 'broken'] as const) {
     assert.equal(check({ ...unit, condition }), 'problem');
-    assert.equal(check({ ...unit, condition }, true), 'problem');
+    // The first try may have been saved before its reply was lost, so "not saved" could be wrong.
+    assert.equal(check({ ...unit, condition }, true), 'unsure');
   }
   assert.equal(check({ ...unit, archived: true }), 'changed');
   assert.equal(checkQuickFinish([], unit.id, today, false), 'changed');
   const taken = { ...unit, schedule: [{ ...filter, work: routine.work }, routine] };
   assert.equal(check(taken), 'changed');
+  assert.equal(check(taken, true), 'unsure');
   const mine = { ...filter, work: { ...routine.work!, mine: true } };
   assert.equal(check({ ...unit, schedule: [mine, routine] }), 'ok');
   // Done by someone else: stop. After a lost reply it may be this record, so the retry is sent.

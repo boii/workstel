@@ -3,24 +3,33 @@ import { ref, watch } from 'vue';
 import ModuleDialog from '../../../shared/module-dialog.vue';
 import { errorMessage, useAcCareMessages } from '../composables/useAcCareMessages';
 import type { AcUnit } from '../types';
+import type { checkQuickFinish } from '../validation';
+
+type Check = ReturnType<typeof checkQuickFinish>;
 
 /** Confirms a due filter cleaning without the full form. Service records cannot be undone. */
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{
   unit: AcUnit | null;
-  /** Checks the unit again, then saves. Anything but 'ok' means that nothing was saved. */
-  finish: (idempotencyKey: string) => Promise<'ok' | 'problem' | 'changed'>;
+  /** Checks the unit again, then saves. Anything but 'ok' means that this try saved nothing;
+   * 'unsure' that an earlier try may have been saved. */
+  finish: (idempotencyKey: string) => Promise<Check>;
 }>();
 const messages = useAcCareMessages();
 const saving = ref(false);
 const failure = ref('');
-const blocked = ref<'' | 'problem' | 'changed'>('');
+const blocked = ref<Exclude<Check, 'ok'> | null>(null);
+const blockedKeys = {
+  problem: 'finishProblem',
+  changed: 'finishChanged',
+  unsure: 'finishUnsure',
+} as const;
 // One key per opened dialog, so a retry after a network error is not recorded twice.
 let idempotencyKey = '';
 watch(open, (value) => {
   if (!value) return;
   failure.value = '';
-  blocked.value = '';
+  blocked.value = null;
   idempotencyKey = crypto.randomUUID();
 });
 async function confirm() {
@@ -61,7 +70,7 @@ async function confirm() {
       variant="tonal"
       role="alert"
       class="ac-warning"
-      >{{ blocked === 'problem' ? messages.finishProblem : messages.finishChanged }}</v-alert
+      >{{ messages[blockedKeys[blocked]] }}</v-alert
     >
     <template v-else
       ><p>{{ messages.finishText }}</p>
