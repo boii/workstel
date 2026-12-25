@@ -94,6 +94,21 @@
   .v-selection-control {
     min-height: var(--workstel-touch-target);
   }
+  /* Compact fields are 40px; the 4px extra is split so text, label and icons stay centred. */
+  .v-input--density-compact {
+    --v-input-padding-top: 10px;
+  }
+  .v-input--density-compact .v-field {
+    --v-input-control-height: var(--workstel-touch-target);
+    --v-field-padding-bottom: 2px;
+  }
+  .v-input--density-compact .v-field:is(.v-field--single-line, .v-field--no-label) {
+    --v-field-padding-bottom: 10px;
+  }
+  /* The native date control is 2px taller than text and would stand out beside search. */
+  .v-input--density-compact .v-field__input[type='date'] {
+    height: var(--workstel-touch-target);
+  }
 }
 @media (max-width: 680px) {
   .workspace-content {
@@ -167,10 +182,6 @@
       .users-search
     ) {
     grid-column: auto;
-  }
-  /* Centre the 44px button on the 40px search field. */
-  .module-page .module-page-toolbar .filter-group-button {
-    margin-top: -2px;
   }
 }
 /* Phones: hide the navigation row of the fixed header while scrolling down (App.vue). */

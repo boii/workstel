@@ -3,6 +3,8 @@
   --workstel-border: #e0e6eb;
   /* Primary tone for text on light surfaces; #0096c7 itself is below 4.5:1 on white. */
   --workstel-primary-text: #006f8f;
+  /* Solid fill behind small white text: 4.68:1, while white on #0096c7 is only 3.39:1. */
+  --workstel-primary-fill: #007da6;
   /* Neutral surfaces: page background, white cards, a muted fill and a subtle fill. */
   --workstel-surface-muted: #f7f9fa;
   --workstel-surface-subtle: #edf1f4;
@@ -185,6 +187,16 @@ p {
 .v-btn--variant-outlined.text-primary,
 .v-btn-toggle .v-btn--active.text-primary {
   color: var(--workstel-primary-text) !important;
+}
+/* Filled buttons and count badges carry small white text, so they use the darker fill.
+   The brand primary stays for icons, tab lines, borders and focus rings. */
+.v-btn.bg-primary,
+.v-badge__badge.bg-primary {
+  background-color: var(--workstel-primary-fill);
+}
+/* Hover, focus and pressed states darken the fill; the default white overlay drops text to 3.84:1. */
+.v-btn.bg-primary > .v-btn__overlay {
+  background-color: var(--workstel-text-primary);
 }
 /* Choice groups show each option as its own button with an 8px gap, never joined segments. */
 .choice-group.v-btn-toggle {

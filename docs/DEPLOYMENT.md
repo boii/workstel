@@ -640,3 +640,7 @@ Commit 6d01d8f (frontend only, no migration), replacing 8899bce: when a quick fi
 The GitHub "Quality" workflow is disabled at the owner's request while the account billing lock lasts. It also holds the automatic production deploy, so review that job before enabling the workflow again. Lint, tests (217) and `npm run build:production` passed locally (Node 26.14.0). The bundle was published through Wrangler Direct Upload to https://2bc6955a.workstel.pages.dev/ (production https://workstel.pages.dev/). `scripts/verify-pages-deployment.mjs` passed with production entry asset `index-4Cwe_3EQ.js`, and production serves the AC Care chunk `ModuleListPage-DR5Wyqs1.js`. To go back, roll back to deployment `44f06710` in Cloudflare Pages; this was not tried. The signed-in production pages were not opened.
 
 Known gap: closing the dialog after a lost reply and pressing Done again before the list reloads can still show "Not saved". It does not create a second record.
+
+## Small UI consistency fixes — 25 December 2026
+
+Commit 7e3e62e (frontend only, no migration), replacing 6d01d8f: the fixes listed in DESIGN_REFERENCE.md, "Small consistency fixes". Lint, tests (219) and `npm run build:production` passed locally. The bundle was published through Wrangler Direct Upload as deployment `f1ba26a6` (production https://workstel.pages.dev/). `scripts/verify-pages-deployment.mjs` passed with production entry asset `index-B0P2ywYO.js`. To go back, roll back to deployment `2bc6955a` in Cloudflare Pages; this was not tried. The signed-in production pages were not opened.

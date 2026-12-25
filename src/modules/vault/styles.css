@@ -236,7 +236,6 @@
   .vault-toolbar-row > .vault-audit-action {
     width: var(--workstel-touch-target);
     height: var(--workstel-touch-target);
-    margin-top: -2px;
   }
 }
 .vault-account-name {
@@ -356,9 +355,6 @@
   .vault-share-form > * {
     width: 100%;
   }
-  .vault-share-form .v-field__input {
-    min-height: var(--workstel-touch-target);
-  }
   .vault-share-form > .v-btn {
     min-height: var(--workstel-touch-target);
   }
@@ -466,9 +462,6 @@
   padding-block: var(--workstel-space-2);
 }
 @media (max-width: 680px) {
-  .vault-dialog .v-field__input {
-    min-height: var(--workstel-touch-target);
-  }
   .vault-dialog .vault-form-grid {
     gap: 0;
   }

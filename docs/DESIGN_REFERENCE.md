@@ -315,3 +315,8 @@ Labelled secondary actions that stand alone in a section (not a row action, not 
 - **Times:** Casual Attendance uses one format per language: 07.00 in Indonesian, 07:00 in English.
 - **Wording:** Indonesian copy says "Dashboard" and "pengguna" everywhere. Save buttons in Casual Attendance name what they save.
 - **My attendance:** a replaced or cancelled request no longer shows an error or ends the loading state.
+
+## Button colour and phone fields — 25 December 2026
+
+- **Filled buttons and count badges:** `--workstel-primary-fill` (#007DA6) sits behind small white text at 4.68:1; white on #0096C7 is 3.39:1. Hover, focus and pressed states darken the fill instead of lightening it. #0096C7 stays the brand colour for icons, tab lines, borders, focus rings and the tonal row-action tint. A test keeps the fill and `--workstel-primary-text` at 4.5:1 or more with white.
+- **Fields on phones and touch screens:** every compact input and select is 44px high instead of 40px, including date fields and forms. The extra height is split, so text, labels and icons stay centred. Fields used with a mouse keep 40px. The Filters and Vault audit buttons no longer need a -2px offset beside search.

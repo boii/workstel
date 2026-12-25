@@ -377,9 +377,6 @@ onUnmounted(() => {
   .vault-audit-controls {
     grid-template-columns: minmax(0, 1fr) auto 44px;
   }
-  .vault-audit-controls :deep(.v-field__input) {
-    min-height: var(--workstel-touch-target);
-  }
   .vault-audit-event summary {
     grid-template-columns: minmax(0, 1fr) auto 18px;
     gap: var(--workstel-space-1) var(--workstel-space-2_5);
