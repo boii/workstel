@@ -318,5 +318,5 @@ Labelled secondary actions that stand alone in a section (not a row action, not 
 
 ## Button colour and phone fields — 25 December 2026
 
-- **Filled buttons and count badges:** `--workstel-primary-fill` (#007DA6) sits behind small white text at 4.68:1; white on #0096C7 is 3.39:1. Hover, focus and pressed states darken the fill instead of lightening it. #0096C7 stays the brand colour for icons, tab lines, borders, focus rings and the tonal row-action tint. A test keeps the fill and `--workstel-primary-text` at 4.5:1 or more with white.
+- **Filled buttons and count badges:** `--workstel-primary-fill` (#007DA6) sits behind small white text at 4.68:1; white on #0096C7 is 3.39:1. Hover, focus and pressed states darken the fill instead of lightening it (measured from pixels: hover 5.01, focus 5.67, pressed 4.82). Disabled buttons keep the default pale look. #0096C7 stays the brand colour for icons, tab lines, borders, focus rings and the tonal row-action tint. A test keeps the fill and `--workstel-primary-text` at 4.5:1 or more with white.
 - **Fields on phones and touch screens:** every compact input and select is 44px high instead of 40px, including date fields and forms. The extra height is split, so text, labels and icons stay centred. Fields used with a mouse keep 40px. The Filters and Vault audit buttons no longer need a -2px offset beside search.

@@ -194,9 +194,15 @@ p {
 .v-badge__badge.bg-primary {
   background-color: var(--workstel-primary-fill);
 }
-/* Hover, focus and pressed states darken the fill; the default white overlay drops text to 3.84:1. */
-.v-btn.bg-primary > .v-btn__overlay {
+/* Hover, focus and pressed states darken the fill; the default white layers fade the text.
+   Disabled buttons keep the default white overlay, which is what makes them look pale. */
+.v-btn.bg-primary:not(.v-btn--disabled) > .v-btn__overlay,
+.v-btn.bg-primary:not(.v-btn--disabled) .v-ripple__animation {
   background-color: var(--workstel-text-primary);
+}
+/* Paint the label above the overlay, as icons already are, so it stays white on hover and focus. */
+.v-btn.bg-primary:not(.v-btn--disabled) > .v-btn__content {
+  position: relative;
 }
 /* Choice groups show each option as its own button with an 8px gap, never joined segments. */
 .choice-group.v-btn-toggle {

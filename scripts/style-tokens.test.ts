@@ -119,6 +119,13 @@ test('small text tokens reach 4.5:1 with white', () => {
   }
 });
 
+test('the dark button overlay leaves disabled buttons pale', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const selectors = css.match(/[^{},;/]*\.v-btn__overlay(?=\s*[,{])/g) ?? [];
+  assert.ok(selectors.length > 0);
+  for (const selector of selectors) assert.match(selector, /:not\(\.v-btn--disabled\)/);
+});
+
 test('flags unapproved breakpoints in feature code only', () => {
   const css = [
     '@media (max-width: 680px) {}',
