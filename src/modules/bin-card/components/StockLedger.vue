@@ -7,6 +7,7 @@ import {
   errorMessage,
   formatQuantity,
   formatTime,
+  unitLabel,
   useBinCardMessages,
 } from '../composables/useBinCardMessages';
 import type { Page, StockEntry, StockItem } from '../types';
@@ -51,7 +52,9 @@ watch(open, (value) => {
     v-model="open"
     fullscreen
     :title="messages.ledgerTitle"
-    :subtitle="item ? item.code + ' · ' + item.name + ' (' + item.unit + ')' : ''"
+    :subtitle="
+      item ? item.code + ' · ' + item.name + ' (' + unitLabel(item.unit, messages) + ')' : ''
+    "
     :width="dialogWidth['2xl']"
   >
     <v-alert

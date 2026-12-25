@@ -10,7 +10,7 @@ export default {
   save: 'Simpan kendaraan',
   cancel: 'Batal',
   close: 'Tutup',
-  search: 'Cari nama atau nomor polisi',
+  search: 'Cari nama atau nopol',
   department: 'Departemen',
   allDepartments: 'Semua departemen',
   status: 'Status',

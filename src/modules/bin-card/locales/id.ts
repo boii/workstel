@@ -10,7 +10,7 @@ export default {
   save: 'Simpan barang',
   cancel: 'Batal',
   close: 'Tutup',
-  search: 'Cari kode, nama, atau lokasi',
+  search: 'Cari barang atau lokasi',
   department: 'Departemen',
   allDepartments: 'Semua departemen',
   status: 'Status',
@@ -97,4 +97,9 @@ export default {
   unitL: 'Liter (l)',
   unitMl: 'Mililiter (ml)',
   unitM: 'Meter (m)',
+  countBox: 'kotak',
+  countPack: 'pak',
+  countBottle: 'botol',
+  countRoll: 'gulung',
+  countSet: 'set',
 } satisfies Record<keyof typeof en, string>;

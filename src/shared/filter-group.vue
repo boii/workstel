@@ -84,6 +84,8 @@ const label = computed(() =>
   width: var(--workstel-touch-target);
   height: var(--workstel-touch-target) !important;
   padding: 0 !important;
+  /* The count badge sits on the round edge; VBtn clips its content by default. */
+  overflow: visible;
 }
 .filter-group-panel {
   width: 320px;

@@ -15,6 +15,7 @@ import StockLedger from '../components/StockLedger.vue';
 import {
   errorMessage,
   formatQuantity,
+  unitLabel,
   useBinCardMessages,
 } from '../composables/useBinCardMessages';
 import { createDemoBinCardApi, demoDepartments, demoHotelId } from '../demo-api';
@@ -199,7 +200,11 @@ function openLedger(item: StockItem) {
 async function recordEntry(input: StockEntryInput, key: string) {
   const item = selected.value!;
   const saved = await api.recordEntry(hotelId.value, item.id, input, key);
-  notice.value = messages.value.entrySaved + ' ' + formatQuantity(saved.balance) + ' ' + item.unit;
+  notice.value = `${messages.value.entrySaved} ${formatQuantity(saved.balance)} ${unitLabel(
+    item.unit,
+    messages.value,
+    saved.balance,
+  )}`;
   await load();
 }
 const loadLedger = (before: string | null, signal: AbortSignal) =>
@@ -332,7 +337,10 @@ const departmentItems = computed(() => [
           <small>{{ [item.location, item.departmentName].filter(Boolean).join(' · ') }}</small>
           <template #status>
             <small>{{ messages.balance }}</small>
-            <strong class="bin-balance">{{ formatQuantity(item.balance) }} {{ item.unit }}</strong>
+            <strong class="bin-balance"
+              >{{ formatQuantity(item.balance) }}
+              {{ unitLabel(item.unit, messages, item.balance) }}</strong
+            >
             <span
               v-if="stockLevel(item) !== 'ok'"
               class="list-row-chip bin-level"

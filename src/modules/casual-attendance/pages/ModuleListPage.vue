@@ -20,6 +20,7 @@ import {
   formatClock,
   formatDate,
   formatDuration,
+  formatShiftStart,
   isConflict,
   isReviewable,
   verificationKeys,
@@ -51,7 +52,6 @@ import {
   daysBetween,
   hotelToday,
   lateMinutes,
-  shiftStart,
   workedMinutes,
 } from '../validation';
 import type { DayState } from '../validation';
@@ -235,10 +235,7 @@ function chip(row: ViewRow) {
 }
 function detail(row: ViewRow) {
   const record = row.record;
-  const start = shiftStart[row.person.shift];
-  const expected =
-    String(Math.floor(start / 60)).padStart(2, '0') + ':' + String(start % 60).padStart(2, '0');
-  if (!record) return `${messages.value.expectedAt} ${expected}`;
+  if (!record) return `${messages.value.expectedAt} ${formatShiftStart(row.person.shift)}`;
   if (record.status !== 'present') return record.note;
   // Self check-ins say so, with their review state, in the same line as the times.
   const suffix =

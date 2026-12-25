@@ -22,6 +22,24 @@ export const unitKeys: Record<StockUnit, keyof typeof en> = {
   ml: 'unitMl',
   m: 'unitM',
 };
+/** Counted units have a word per language; measures such as kg keep their symbol. */
+const countKeys: Partial<Record<StockUnit, keyof typeof en>> = {
+  box: 'countBox',
+  pack: 'countPack',
+  bottle: 'countBottle',
+  roll: 'countRoll',
+  set: 'countSet',
+};
+/** The short unit shown next to a quantity: "botol", "bottles", "kg". */
+export function unitLabel(
+  unit: StockUnit,
+  messages: Record<keyof typeof en, string>,
+  quantity?: number,
+) {
+  const key = countKeys[unit];
+  if (!key) return unit;
+  return Math.abs(quantity ?? 0) === 1 ? messages[unitKeys[unit]].toLowerCase() : messages[key];
+}
 export const entryKeys: Record<EntryType, keyof typeof en> = {
   receipt: 'receipt',
   issue: 'issue',

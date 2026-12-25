@@ -7,6 +7,7 @@ import {
   entryKeys,
   errorMessage,
   formatQuantity,
+  unitLabel,
   useBinCardMessages,
 } from '../composables/useBinCardMessages';
 import { entryTypes } from '../types';
@@ -84,7 +85,8 @@ async function submit() {
 }
 const fieldError = (field: EntryField) =>
   errors.value[field] ? messages.value[errors.value[field]!] : '';
-const unit = computed(() => props.item?.unit ?? '');
+const unit = (quantity?: number) =>
+  props.item ? unitLabel(props.item.unit, messages.value, quantity) : '';
 </script>
 <template>
   <ModuleDialog
@@ -109,7 +111,7 @@ const unit = computed(() => props.item?.unit ?? '');
       <div class="entry-balances">
         <div>
           <small>{{ messages.currentBalance }}</small>
-          <strong>{{ formatQuantity(balance) }} {{ unit }}</strong>
+          <strong>{{ formatQuantity(balance) }} {{ unit(balance) }}</strong>
         </div>
         <v-icon
           icon="mdi-arrow-right"
@@ -117,7 +119,9 @@ const unit = computed(() => props.item?.unit ?? '');
         />
         <div aria-live="polite">
           <small>{{ messages.newBalance }}</small>
-          <strong>{{ preview === null ? '—' : formatQuantity(preview) + ' ' + unit }}</strong>
+          <strong>{{
+            preview === null ? '—' : formatQuantity(preview) + ' ' + unit(preview)
+          }}</strong>
         </div>
       </div>
       <span
@@ -149,7 +153,7 @@ const unit = computed(() => props.item?.unit ?? '');
         :disabled="saving"
         inputmode="decimal"
         maxlength="15"
-        :suffix="unit"
+        :suffix="unit()"
         :hint="type === 'adjustment' ? messages.countHint : ''"
         :persistent-hint="type === 'adjustment'"
         :error-messages="fieldError('quantity')"

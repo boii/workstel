@@ -11,7 +11,7 @@ export default {
   auditNoResults: 'Tidak ada peristiwa yang cocok.',
   auditNoResultsHint: 'Ubah pencarian atau filter untuk melihat peristiwa lain.',
   auditOutcome: 'Hasil',
-  auditSearch: 'Cari aktivitas atau referensi',
+  auditSearch: 'Aktivitas atau referensi',
   auditTitle: 'Log audit platform',
   auditWhen: 'Waktu (Jakarta)',
   correlation: 'ID referensi',

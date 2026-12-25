@@ -172,7 +172,7 @@ async function submit() {
         :loading="saving"
         :disabled="!current"
         @click.prevent="submit"
-        >{{ messages.save }}</v-btn
+        >{{ messages.saveSettings }}</v-btn
       >
     </template>
   </ModuleDialog>

@@ -172,6 +172,10 @@ p {
 .v-field__input {
   font-size: var(--workstel-font-md);
 }
+/* A prompt that is still too long ends in "…" instead of mid-letter. */
+.v-field__input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 .v-table {
   font-family: 'Noto Sans', sans-serif;
 }

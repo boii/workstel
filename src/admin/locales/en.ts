@@ -10,7 +10,7 @@ export default {
   auditNoResults: 'No matching events loaded.',
   auditNoResultsHint: 'Change the search or filters to see more events.',
   auditOutcome: 'Result',
-  auditSearch: 'Search activity or reference',
+  auditSearch: 'Activity or reference',
   auditTitle: 'Platform audit log',
   auditWhen: 'Time (Jakarta)',
   correlation: 'Reference ID',

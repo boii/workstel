@@ -18,7 +18,7 @@ export default {
   archiveRoom: 'Arsipkan kamar',
   restoreRoom: 'Pulihkan kamar',
   cancel: 'Batal',
-  search: 'Cari nomor kamar',
+  search: 'Cari kamar',
   floor: 'Lantai',
   allFloors: 'Semua lantai',
   noFloor: 'Tanpa lantai',

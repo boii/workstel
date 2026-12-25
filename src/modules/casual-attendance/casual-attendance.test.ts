@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ModuleRequestError } from '../../core/module-rpc';
+import { locale } from '../../i18n';
+import { formatClock, formatShiftStart } from './composables/useCasualAttendanceMessages';
 import { createDemoCasualAttendanceApi, worse } from './demo-api';
 import {
   parseDay,
@@ -305,4 +307,18 @@ test('demo self check-in follows department settings and supervisor review', asy
     api.redeemLinkCode(code.code),
     (error) => error instanceof ModuleRequestError && error.code === 'ALREADY_LINKED',
   );
+});
+
+test('shift starts use the same time format as recorded times', () => {
+  const before = locale.value;
+  try {
+    locale.value = 'id';
+    assert.equal(formatShiftStart('morning'), '07.00');
+    assert.equal(formatClock('2026-11-10T00:18:00.000Z'), '07.18');
+    locale.value = 'en';
+    assert.equal(formatShiftStart('night'), '23:00');
+    assert.equal(formatClock('2026-11-10T00:18:00.000Z'), '07:18');
+  } finally {
+    locale.value = before;
+  }
 });

@@ -2,7 +2,7 @@ import type en from './en';
 export default {
   title: 'Perawatan AC',
   description: 'Daftar unit AC, jadwal servis dan hasil ukur.',
-  back: 'Dasbor',
+  back: 'Dashboard',
   units: 'unit',
   unitOne: 'unit',
   sections: 'Bagian Perawatan AC',

@@ -17,7 +17,7 @@ export default {
   archiveRoom: 'Archive room',
   restoreRoom: 'Restore room',
   cancel: 'Cancel',
-  search: 'Search room number',
+  search: 'Search room',
   floor: 'Floor',
   allFloors: 'All floors',
   noFloor: 'No floor',

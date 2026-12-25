@@ -9,7 +9,7 @@ export default {
   save: 'Save vehicle',
   cancel: 'Cancel',
   close: 'Close',
-  search: 'Search name or plate number',
+  search: 'Search name or plate',
   department: 'Department',
   allDepartments: 'All departments',
   status: 'Status',

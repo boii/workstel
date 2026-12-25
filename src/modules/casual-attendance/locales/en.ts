@@ -106,7 +106,7 @@ export default {
   shift: 'Usual shift',
   notes: 'Notes',
   addNotes: 'Add notes',
-  save: 'Save',
+  save: 'Save person',
   cancel: 'Cancel',
   departmentLockedHint: 'People with attendance history stay in their department.',
   // Leave dialog
@@ -114,7 +114,7 @@ export default {
   leaveKind: 'Reason type',
   note: 'Note',
   notePlaceholder: 'Example: family matter',
-  saveMark: 'Save',
+  saveMark: 'Save absence',
   // Correction dialog
   correctTitle: 'Correct times',
   recordedAt: 'Recorded',
@@ -226,6 +226,7 @@ export default {
   rejectedDays: 'Rejected',
   selfSettings: 'Self check-in',
   settingsTitle: 'Self check-in settings',
+  saveSettings: 'Save settings',
   settingsDescription:
     'Linked workers check in and out from their own phone. Times always come from the server clock.',
   selfEnabled: 'Allow self check-in',

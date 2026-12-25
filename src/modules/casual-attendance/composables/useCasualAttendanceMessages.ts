@@ -5,7 +5,7 @@ import en from '../locales/en';
 import id from '../locales/id';
 import type { ConfirmationMode, PersonType, Shift, Verification } from '../types';
 import type { DayState } from '../validation';
-import { hotelTimeZone } from '../validation';
+import { hotelInstant, hotelTimeZone, hotelToday, shiftStart } from '../validation';
 
 export type Messages = Record<keyof typeof en, string>;
 export function useCasualAttendanceMessages() {
@@ -104,6 +104,10 @@ export function formatClock(value: string) {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(value));
+}
+/** The shift's start time in the same format as recorded times. */
+export function formatShiftStart(shift: Shift) {
+  return formatClock(hotelInstant(hotelToday(), shiftStart[shift]));
 }
 /** A hotel calendar date, such as "10 Nov 2026". */
 export function formatDate(day: string) {

@@ -217,8 +217,9 @@
     /* Measured header shadow token (DESIGN_REFERENCE.md). */
     box-shadow: var(--workstel-shadow-header);
   }
-  .module-page:has(.module-primary-action) {
-    padding-bottom: 76px;
+  /* Room below the footer, the last thing on the page, so nothing stays under the button. */
+  .workspace-content:has(.module-page-actions > .module-primary-action) > footer {
+    margin-bottom: calc(56px + env(safe-area-inset-bottom));
   }
   /* With only the floating action left, the empty actions row should not add a gap. */
   .module-page-actions:has(> .module-primary-action:only-child) {

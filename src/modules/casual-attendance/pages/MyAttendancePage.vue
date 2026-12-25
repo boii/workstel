@@ -56,16 +56,18 @@ onBeforeUnmount(() => {
 
 async function load() {
   controller?.abort();
-  controller = new AbortController();
+  const request = new AbortController();
+  controller = request;
   loading.value = !status.value;
   failure.value = '';
   try {
-    status.value = await api.selfStatus(controller.signal);
+    const next = await api.selfStatus(request.signal);
+    if (!request.signal.aborted) status.value = next;
   } catch (error) {
-    if (controller.signal.aborted) return;
-    failure.value = errorMessage(messages.value, error);
+    if (!request.signal.aborted) failure.value = errorMessage(messages.value, error);
   } finally {
-    loading.value = false;
+    // A newer request owns the page state once this one is aborted.
+    if (!request.signal.aborted) loading.value = false;
   }
 }
 onMounted(load);

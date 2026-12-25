@@ -9,7 +9,7 @@ export default {
   save: 'Save item',
   cancel: 'Cancel',
   close: 'Close',
-  search: 'Search code, name or location',
+  search: 'Search item or location',
   department: 'Department',
   allDepartments: 'All departments',
   status: 'Status',
@@ -96,4 +96,10 @@ export default {
   unitL: 'Litre (l)',
   unitMl: 'Millilitre (ml)',
   unitM: 'Metre (m)',
+  // Counted units after a quantity, such as "64 bottles"
+  countBox: 'boxes',
+  countPack: 'packs',
+  countBottle: 'bottles',
+  countRoll: 'rolls',
+  countSet: 'sets',
 } as const;

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ModuleRequestError } from '../../core/module-rpc';
+import { unitLabel } from './composables/useBinCardMessages';
 import { createDemoBinCardApi } from './demo-api';
 import { parseEntries, parseItems } from './live-api';
+import en from './locales/en';
+import id from './locales/id';
 import { entryDelta, parseQuantity, stockLevel, validateEntry, validateItem } from './validation';
 
 const hotel = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -110,4 +113,15 @@ test('demo ledger keeps balances consistent and idempotent', async () => {
     api.setArchived('demo-hotel', item, true),
     (error: unknown) => error instanceof ModuleRequestError && error.code === 'BALANCE_NOT_ZERO',
   );
+});
+
+test('counted units follow the language and measures keep their symbol', () => {
+  assert.equal(unitLabel('bottle', id), 'botol');
+  assert.equal(unitLabel('bottle', id, 1), 'botol');
+  assert.equal(unitLabel('bottle', en), 'bottles');
+  assert.equal(unitLabel('bottle', en, 1), 'bottle');
+  assert.equal(unitLabel('box', en, -1), 'box');
+  assert.equal(unitLabel('box', en, 0), 'boxes');
+  assert.equal(unitLabel('kg', id, 1), 'kg');
+  assert.equal(unitLabel('pcs', en, 5), 'pcs');
 });

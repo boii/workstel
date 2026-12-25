@@ -305,3 +305,13 @@ Labelled secondary actions that stand alone in a section (not a row action, not 
 - **Quick finish:** a due filter cleaning has a tonal Done button and one `ModuleDialog` confirmation, because service records cannot be undone. When the task changed meanwhile, the dialog shows a warning with one Back to tasks button; after an earlier try was sent, it says that the record may already be saved.
 - **Page action:** Report complaint is the filled heading action and floats on phones. Manage becomes a text button and is filled only while there is no unit to report.
 - **Readings:** `OptionalFields` folds the readings a service does not require.
+
+## Small consistency fixes — 25 December 2026
+
+- **Search prompts:** short enough for a 390px phone (Bin Card, Vault, Vault audit log, Audit log, Vehicle Checklist, Room Turnaround, Users). A prompt that still does not fit ends in an ellipsis.
+- **Floating action:** on phones the space for the floating button sits below the page footer instead of above it, so the button no longer covers the version line.
+- **Filter badge:** the count on the phone filter button is no longer clipped.
+- **Units:** Bin Card shows counted units in the reader's language ("6 botol", "1 bottle", "6 bottles"); measures such as kg keep their symbol.
+- **Times:** Casual Attendance uses one format per language: 07.00 in Indonesian, 07:00 in English.
+- **Wording:** Indonesian copy says "Dashboard" and "pengguna" everywhere. Save buttons in Casual Attendance name what they save.
+- **My attendance:** a replaced or cancelled request no longer shows an error or ends the loading state.
