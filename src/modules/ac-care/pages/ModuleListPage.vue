@@ -50,11 +50,15 @@ import {
   attentionUnits,
   canQuickFinish,
   canTake,
+  checkQuickFinish,
   compareAreas,
   daysBetween,
   dueTasks,
   groupByArea,
   hotelToday,
+  quickFilterInput,
+  suggestedService,
+  takenByOther as entryTakenByOther,
 } from '../validation';
 import type { Task, TaskBucket } from '../validation';
 import '../styles.css';
@@ -304,7 +308,12 @@ const complaintText = (unit: AcUnit) =>
   unit.complaints60d === 1
     ? messages.value.complaintOne
     : fill(messages.value.complaintsCount, { count: unit.complaints60d });
-const takenByOther = (task: Task) => task.entry.work?.state === 'claimed' && !task.entry.work.mine;
+const takenByOther = (task: Task) => entryTakenByOther(task.entry);
+/** Who has taken which service of a unit, such as "Filter cleaning: Taken by budi". */
+const unitClaims = (unit: AcUnit) =>
+  unit.schedule
+    .filter((entry) => entry.work?.state === 'claimed')
+    .map((entry) => messages.value[serviceKeys[entry.type]] + ': ' + workText({ entry }));
 const dueTone = (task: Task) =>
   task.bucket === 'overdue' ? 'danger' : task.bucket === 'week' ? 'warning' : 'neutral';
 function unitDetails(unit: AcUnit) {
@@ -327,8 +336,6 @@ function nextDue(unit: AcUnit) {
       Math.abs(days) <= 30 ? dueLabel(messages.value, days).toLowerCase() : formatDay(entry.dueOn),
   });
 }
-const mostDue = (unit: AcUnit): ServiceType =>
-  dueTasks([unit], today.value, 100000)[0]?.entry.type ?? 'filter';
 
 // Task actions
 const busy = ref(new Set<string>());
@@ -379,18 +386,21 @@ const selected = ref<AcUnit | null>(null);
 const selectedType = ref<ServiceType>('filter');
 const serviceOpen = ref(false);
 const finishOpen = ref(false);
+// The key of a quick finish that was already sent once; its reply may have been lost.
+let finishSent = '';
 const complaintOpen = ref(false);
 const historyOpen = ref(false);
 const workOpen = ref(false);
 const workMode = ref<'postpone' | 'assign'>('postpone');
 const technicians = ref<Technician[]>([]);
-function openService(unit: AcUnit, type: ServiceType = mostDue(unit)) {
+function openService(unit: AcUnit, type = suggestedService(unit, today.value)) {
   selected.value = unit;
   selectedType.value = type;
   serviceOpen.value = true;
 }
 function openFinish(unit: AcUnit) {
   selected.value = unit;
+  finishSent = '';
   finishOpen.value = true;
 }
 /** Without a unit, the form asks which one. */
@@ -439,6 +449,26 @@ async function recordService(input: ServiceInput, key: string) {
   );
   await load(true);
   return saved;
+}
+/** The list on screen can be a minute old or more, so the unit is loaded again before saving. */
+async function finishFilter(key: string) {
+  controller?.abort();
+  controller = new AbortController();
+  const list = await api.listUnits(
+    hotelId.value,
+    departmentId.value,
+    showArchived.value,
+    controller.signal,
+  );
+  units.value = list.units;
+  today.value = list.today;
+  const id = selected.value!.id;
+  const check = checkQuickFinish(list.units, id, list.today, finishSent === key);
+  if (check !== 'ok') return check;
+  selected.value = list.units.find((unit) => unit.id === id)!;
+  finishSent = key;
+  await recordService(quickFilterInput(), key);
+  return check;
 }
 async function recordComplaint(unit: AcUnit, kind: ComplaintKind, note: string, key: string) {
   await api.recordComplaint(hotelId.value, unit, kind, note, key);
@@ -809,6 +839,12 @@ const description = computed(
                   class="ac-flag"
                   >{{ complaintText(unit) }}</small
                 >
+                <small
+                  v-for="text in unitClaims(unit)"
+                  :key="text"
+                  class="ac-work"
+                  >{{ text }}</small
+                >
               </template>
               <template #actions>
                 <v-btn
@@ -1018,7 +1054,7 @@ const description = computed(
     <FinishDialog
       v-model="finishOpen"
       :unit="selected"
-      :record="recordService"
+      :finish="finishFilter"
     />
     <ComplaintForm
       v-model="complaintOpen"

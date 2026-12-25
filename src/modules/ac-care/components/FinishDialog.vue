@@ -2,23 +2,25 @@
 import { ref, watch } from 'vue';
 import ModuleDialog from '../../../shared/module-dialog.vue';
 import { errorMessage, useAcCareMessages } from '../composables/useAcCareMessages';
-import type { AcUnit, ServiceInput, ServiceOutcome } from '../types';
-import { quickFilterInput } from '../validation';
+import type { AcUnit } from '../types';
 
 /** Confirms a due filter cleaning without the full form. Service records cannot be undone. */
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{
   unit: AcUnit | null;
-  record: (input: ServiceInput, idempotencyKey: string) => Promise<ServiceOutcome>;
+  /** Checks the unit again, then saves. Anything but 'ok' means that nothing was saved. */
+  finish: (idempotencyKey: string) => Promise<'ok' | 'problem' | 'changed'>;
 }>();
 const messages = useAcCareMessages();
 const saving = ref(false);
 const failure = ref('');
+const blocked = ref<'' | 'problem' | 'changed'>('');
 // One key per opened dialog, so a retry after a network error is not recorded twice.
 let idempotencyKey = '';
 watch(open, (value) => {
   if (!value) return;
   failure.value = '';
+  blocked.value = '';
   idempotencyKey = crypto.randomUUID();
 });
 async function confirm() {
@@ -26,8 +28,9 @@ async function confirm() {
   saving.value = true;
   failure.value = '';
   try {
-    await props.record(quickFilterInput(), idempotencyKey);
-    open.value = false;
+    const result = await props.finish(idempotencyKey);
+    if (result === 'ok') open.value = false;
+    else blocked.value = result;
   } catch (error) {
     failure.value = errorMessage(messages.value, error);
   } finally {
@@ -52,7 +55,27 @@ async function confirm() {
       class="mb-4"
       >{{ failure }}</v-alert
     >
-    <p>{{ messages.finishText }}</p>
-    <p class="ac-hint">{{ messages.finishIssue }}</p>
+    <v-alert
+      v-if="blocked"
+      type="warning"
+      variant="tonal"
+      role="alert"
+      class="ac-warning"
+      >{{ blocked === 'problem' ? messages.finishProblem : messages.finishChanged }}</v-alert
+    >
+    <template v-else
+      ><p>{{ messages.finishText }}</p>
+      <p class="ac-hint">{{ messages.finishIssue }}</p></template
+    >
+    <template
+      v-if="blocked"
+      #actions="{ close }"
+      ><v-btn
+        color="primary"
+        variant="flat"
+        @click="close"
+        >{{ messages.finishBack }}</v-btn
+      ></template
+    >
   </ModuleDialog>
 </template>

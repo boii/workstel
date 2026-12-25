@@ -7,6 +7,7 @@ import {
   attentionUnits,
   canQuickFinish,
   canTake,
+  checkQuickFinish,
   defaultIntervals,
   dueTasks,
   earlyService,
@@ -15,6 +16,7 @@ import {
   parseUnitLines,
   previewReasons,
   quickFilterInput,
+  suggestedService,
   validateService,
   validateUnit,
 } from './validation';
@@ -195,6 +197,41 @@ test('only a due filter cleaning on a normal unit can be finished without the fo
   for (const condition of ['attention', 'broken'] as const)
     assert.equal(canQuickFinish({ ...task, unit: { ...unit, condition } }), false);
   assert.deepEqual(validateService(quickFilterInput(), unit), {});
+});
+
+test('a quick finish is checked against the newly loaded unit', () => {
+  const [unit] = parseUnits([row], hotel);
+  const today = '2026-11-25';
+  const check = (fresh: typeof unit, retry = false) =>
+    checkQuickFinish([fresh], unit.id, today, retry);
+  const [filter, routine] = unit.schedule;
+  assert.equal(check(unit), 'ok');
+  // A complaint or a fault that came in while the dialog was open, also before a retry.
+  for (const condition of ['attention', 'broken'] as const) {
+    assert.equal(check({ ...unit, condition }), 'problem');
+    assert.equal(check({ ...unit, condition }, true), 'problem');
+  }
+  assert.equal(check({ ...unit, archived: true }), 'changed');
+  assert.equal(checkQuickFinish([], unit.id, today, false), 'changed');
+  const taken = { ...unit, schedule: [{ ...filter, work: routine.work }, routine] };
+  assert.equal(check(taken), 'changed');
+  const mine = { ...filter, work: { ...routine.work!, mine: true } };
+  assert.equal(check({ ...unit, schedule: [mine, routine] }), 'ok');
+  // Done by someone else: stop. After a lost reply it may be this record, so the retry is sent.
+  const done = { ...unit, schedule: [{ ...filter, dueOn: '2026-12-16' }, routine] };
+  assert.equal(check(done), 'changed');
+  assert.equal(check(done, true), 'ok');
+});
+
+test('a new record starts with a service that nobody else has taken', () => {
+  const [unit] = parseUnits([row], hotel);
+  const [filter, routine] = unit.schedule;
+  assert.equal(suggestedService(unit, '2026-11-25'), 'filter');
+  const free = { ...routine, work: null };
+  const taken = { ...filter, work: routine.work };
+  assert.equal(suggestedService({ ...unit, schedule: [taken, free] }, '2026-11-25'), 'routine');
+  assert.equal(suggestedService({ ...unit, schedule: [taken, routine] }, '2026-11-25'), 'filter');
+  assert.equal(suggestedService({ ...unit, schedule: [] }, '2026-11-25'), 'filter');
 });
 
 test('service validation asks for readings and notes before the server does', () => {

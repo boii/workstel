@@ -326,6 +326,28 @@ export function attentionUnits(units: AcUnit[]) {
 export const canQuickFinish = (task: Pick<Task, 'bucket' | 'entry' | 'unit'>) =>
   task.entry.type === 'filter' && canTake(task) && task.unit.condition === 'normal';
 
+/** Someone else holds this service; the server refuses a record of it from other technicians. */
+export const takenByOther = (entry: Pick<ScheduleEntry, 'work'>) =>
+  entry.work?.state === 'claimed' && !entry.work.mine;
+
+/** Checks a quick finish against a list loaded just before saving, because the list on screen can
+ * be older than a new complaint. A retry may find its own first record, so it can be no longer due;
+ * the same idempotency key then returns that record. */
+export function checkQuickFinish(units: AcUnit[], unitId: string, today: string, retry: boolean) {
+  const unit = units.find((row) => row.id === unitId);
+  if (unit && !unit.archived && unit.condition !== 'normal') return 'problem';
+  const entry = unit?.schedule.find((row) => row.type === 'filter');
+  if (!unit || unit.archived || !entry || takenByOther(entry)) return 'changed';
+  return retry || dueTasks([unit], today).some(canQuickFinish) ? 'ok' : 'changed';
+}
+
+/** The service a new record starts with: the most due one that nobody else has taken. */
+export function suggestedService(unit: AcUnit, today: string): ServiceType {
+  const free = unit.schedule.filter((entry) => !takenByOther(entry));
+  const schedule = free.length ? free : unit.schedule;
+  return dueTasks([{ ...unit, schedule }], today, 100000)[0]?.entry.type ?? 'filter';
+}
+
 /** The record a quick finish sends: the filter is cleaned, without issues or readings. */
 export const quickFilterInput = (): ServiceInput => ({
   serviceType: 'filter',

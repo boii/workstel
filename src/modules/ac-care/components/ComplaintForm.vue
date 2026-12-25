@@ -26,7 +26,13 @@ const noteError = ref('');
 const saving = ref(false);
 const failure = ref('');
 const dirty = computed(() => !!unitId.value || kind.value !== 'not-cold' || !!note.value.trim());
-let idempotencyKey = '';
+// One key per chosen unit, so a retry is not recorded twice and another unit is never mistaken for one.
+const keys = new Map<string, string>();
+function keyFor(id: string) {
+  const key = keys.get(id) ?? crypto.randomUUID();
+  keys.set(id, key);
+  return key;
+}
 watch(open, (value) => {
   if (!value) return;
   unitId.value = null;
@@ -35,7 +41,7 @@ watch(open, (value) => {
   note.value = '';
   noteError.value = '';
   failure.value = '';
-  idempotencyKey = crypto.randomUUID();
+  keys.clear();
 });
 async function submit() {
   if (saving.value) return;
@@ -58,7 +64,7 @@ async function submit() {
   saving.value = true;
   failure.value = '';
   try {
-    await props.record(unit, kind.value, note.value, idempotencyKey);
+    await props.record(unit, kind.value, note.value, keyFor(unit.id));
     open.value = false;
   } catch (error) {
     failure.value = errorMessage(messages.value, error);

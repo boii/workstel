@@ -302,6 +302,6 @@ Labelled secondary actions that stand alone in a section (not a row action, not 
 
 - **Needs action first:** broken units and units that need attention have their own section above the scheduled tasks, with the condition chip and complaint count.
 - **Area subheadings:** inside each urgency group, tasks are split by area under a small secondary heading (`.ac-area-title`). The area leaves the row text while the headings show.
-- **Quick finish:** a due filter cleaning has a tonal Done button and one `ModuleDialog` confirmation, because service records cannot be undone.
+- **Quick finish:** a due filter cleaning has a tonal Done button and one `ModuleDialog` confirmation, because service records cannot be undone. When the task changed meanwhile, the dialog shows a warning with one Back to tasks button.
 - **Page action:** Report complaint is the filled heading action and floats on phones. Manage becomes a text button and is filled only while there is no unit to report.
 - **Readings:** `OptionalFields` folds the readings a service does not require.

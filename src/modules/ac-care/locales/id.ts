@@ -65,6 +65,11 @@ export default {
   finishText: 'Disimpan sebagai cuci filter tanpa masalah.',
   finishIssue: 'Ada masalah? Batalkan, lalu pilih Catat servis di menu ⋮ pada baris itu.',
   finishConfirm: 'Ya, selesai',
+  finishProblem:
+    'Belum disimpan. AC ini sekarang ada keluhan atau rusak. Lihat di bagian Perlu ditangani sebelum mencatat servis.',
+  finishChanged:
+    'Belum disimpan. Tugas ini sudah berubah: diambil orang lain atau sudah tidak jatuh tempo. Daftar sudah diperbarui.',
+  finishBack: 'Kembali ke tugas',
   postpone: 'Tunda',
   release: 'Lepas tugas',
   assign: 'Tugaskan',

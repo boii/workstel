@@ -93,6 +93,10 @@
 .list-row-status .ac-flag {
   color: var(--workstel-warning-text);
 }
+/* The default orange on a pale background is too light to read. */
+.ac-warning .v-alert__content {
+  color: var(--workstel-warning-text);
+}
 
 /* Forms */
 .ac-form-row {

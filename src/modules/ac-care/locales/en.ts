@@ -64,6 +64,11 @@ export default {
   finishText: 'Saved as filter cleaning with no issues.',
   finishIssue: 'Found a problem? Cancel, then choose Record service in the row’s ⋮ menu.',
   finishConfirm: 'Yes, done',
+  finishProblem:
+    'Not saved. This AC now has a complaint or a fault. See it under Needs action before you record a service.',
+  finishChanged:
+    'Not saved. This task has changed: someone else took it, or it is no longer due. The list is up to date now.',
+  finishBack: 'Back to tasks',
   postpone: 'Postpone',
   release: 'Release task',
   assign: 'Assign',
