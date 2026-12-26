@@ -570,7 +570,11 @@ function logout() {
             @click="nav('Dashboard')"
           >
             <v-icon icon="mdi-office-building-outline" />Workstel<span>.</span></button
-          ><span class="hotel-name">{{ hotelName }}</span>
+          ><span
+            class="hotel-name"
+            :title="hotelName"
+            >{{ hotelName }}</span
+          >
           <nav
             class="top-nav"
             :aria-label="t('navigation')"

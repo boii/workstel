@@ -911,11 +911,17 @@ const isOpenStage = (deal: Deal) => (openStages as readonly string[]).includes(d
             <template v-if="hotelScope.length > 1"> · {{ account.departmentName }}</template>
           </small>
           <template
-            v-if="account.nextFollowUp"
+            v-if="account.nextFollowUp || account.status === 'archived'"
             #status
           >
-            <small>{{ messages.nextFollowUp }}</small>
             <span
+              v-if="account.status === 'archived'"
+              class="list-row-chip list-row-chip--archived"
+              >{{ messages.archived }}</span
+            >
+            <small v-if="account.nextFollowUp">{{ messages.nextFollowUp }}</small>
+            <span
+              v-if="account.nextFollowUp"
               class="sales-follow-up"
               :class="'sales-follow-up--' + followUpState(account.nextFollowUp, today)"
               ><v-icon

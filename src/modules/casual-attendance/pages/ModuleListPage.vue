@@ -535,6 +535,14 @@ const { toggle: toggleArchive } = useOptimisticArchive({
   rows: people,
   statusFilter: () =>
     period.value === 'archived' ? 'archived' : period.value === 'all' ? 'all' : 'active',
+  filters: () => [
+    hotelId.value,
+    tab.value,
+    departmentId.value,
+    typeFilter.value,
+    period.value,
+    search.value,
+  ],
   commit: (person, archived) => api.setArchived(hotelId.value, person, archived),
   show: showNotice,
   messages: () => ({

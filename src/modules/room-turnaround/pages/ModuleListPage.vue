@@ -689,6 +689,10 @@ const departmentItems = computed(() => [
                   class="hk-badge"
                   :class="'hk-badge--' + roomStatus(room)"
                   >{{ statusLabel(roomStatus(room)) }}</span
+                ><span
+                  v-if="room.archived"
+                  class="hk-badge hk-badge--archived"
+                  >{{ messages.archived }}</span
                 >
               </td>
               <td
@@ -770,6 +774,7 @@ const departmentItems = computed(() => [
                 messages.room +
                 ' ' +
                 room.number +
+                (room.archived ? ', ' + messages.archived : '') +
                 (room.openTask
                   ? ', ' +
                     messages[taskKeys[room.openTask.type]] +
@@ -780,6 +785,11 @@ const departmentItems = computed(() => [
               @click="openRoom(room)"
             >
               <strong class="hk-card-number">{{ room.number }}</strong>
+              <span
+                v-if="room.archived"
+                class="hk-badge hk-badge--archived"
+                >{{ messages.archived }}</span
+              >
               <template v-if="room.openTask">
                 <span class="hk-card-time"
                   ><v-icon

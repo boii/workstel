@@ -143,9 +143,13 @@
   background: var(--workstel-success-bg);
   color: var(--workstel-success-text);
 }
-.hk-badge--todo {
+.hk-badge--todo,
+.hk-badge--archived {
   background: var(--workstel-neutral-bg);
   color: var(--workstel-neutral-text);
+}
+.hk-badge + .hk-badge {
+  margin-left: var(--workstel-space-1);
 }
 .hk-toolbar {
   display: grid;
@@ -235,7 +239,7 @@
   color: var(--workstel-warning-text);
 }
 .hk-card--archived {
-  opacity: 0.6;
+  background: var(--workstel-surface-muted);
 }
 /* Room timer dialog */
 .hk-section {

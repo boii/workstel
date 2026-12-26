@@ -67,6 +67,10 @@
   line-height: var(--workstel-leading-relaxed);
   white-space: nowrap;
 }
+.list-row-chip--archived {
+  background: var(--workstel-neutral-bg);
+  color: var(--workstel-neutral-text);
+}
 .list-row-actions {
   display: flex;
   align-items: center;

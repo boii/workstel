@@ -132,6 +132,16 @@ test('small text tokens reach 4.5:1 on their backgrounds', () => {
       check(`${text} on ${name}`, token(text), background);
   for (const tone of ['success', 'warning', 'danger', 'info', 'neutral', 'avatar'])
     check(tone, token(`${tone}-text`), token(`${tone}-bg`));
+
+  // Vuetify tints a field with up to 16% of its 87% black text colour (the focused state).
+  const tinted = (background: string) =>
+    background.replace(/[\da-f]{2}/gi, (channel) =>
+      Math.round(parseInt(channel, 16) * (1 - 0.16 * 0.87))
+        .toString(16)
+        .padStart(2, '0'),
+    );
+  for (const background of ['#ffffff', '#f2f5f8', token('surface-muted')])
+    check('placeholder in a focused field', token('placeholder-text'), tinted(background));
 });
 
 test('the dark button overlay leaves disabled buttons pale', () => {

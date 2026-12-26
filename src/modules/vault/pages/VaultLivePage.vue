@@ -435,6 +435,7 @@ async function write(input: VaultEntryInput, id?: string) {
 const { toggle: toggleArchive } = useOptimisticArchive({
   rows: entries,
   statusFilter: () => status.value,
+  filters: () => [hotelId.value, department.value, status.value, search.value],
   commit: async (entry, archived) => {
     const assignment = props.assignments.find(
       (a) => a.hotelId === entry.hotelId && a.departmentCode === entry.departmentId,

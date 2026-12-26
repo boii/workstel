@@ -180,6 +180,7 @@ async function saveItem(input: StockItemInput) {
 const { toggle: toggleArchive } = useOptimisticArchive({
   rows: items,
   statusFilter: () => status.value,
+  filters: () => [hotelId.value, departmentId.value, status.value, lowOnly.value, search.value],
   commit: (item, archived) => api.setArchived(hotelId.value, item, archived),
   show: showNotice,
   messages: () => ({
@@ -336,6 +337,11 @@ const departmentItems = computed(() => [
           <strong>{{ item.name }}</strong>
           <small>{{ [item.location, item.departmentName].filter(Boolean).join(' · ') }}</small>
           <template #status>
+            <span
+              v-if="item.status === 'archived'"
+              class="list-row-chip list-row-chip--archived"
+              >{{ messages.archived }}</span
+            >
             <small>{{ messages.balance }}</small>
             <strong class="bin-balance"
               >{{ formatQuantity(item.balance) }}

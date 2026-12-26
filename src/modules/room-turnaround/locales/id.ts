@@ -87,6 +87,7 @@ export default {
   resumed: 'Timer dilanjutkan.',
   finished: 'Waktu pembersihan tersimpan: {time}.',
   cancelledDone: 'Timer dibatalkan.',
+  archived: 'Diarsipkan',
   archivedDone: 'Kamar diarsipkan.',
   restoredDone: 'Kamar dipulihkan.',
   required: 'Kolom ini wajib diisi.',

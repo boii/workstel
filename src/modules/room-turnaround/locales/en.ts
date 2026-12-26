@@ -86,6 +86,7 @@ export default {
   resumed: 'Timer resumed.',
   finished: 'Cleaning time saved: {time}.',
   cancelledDone: 'Timer cancelled.',
+  archived: 'Archived',
   archivedDone: 'Room archived.',
   restoredDone: 'Room restored.',
   required: 'This field is required.',

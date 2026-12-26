@@ -177,6 +177,7 @@ async function saveDocument(input: DocumentInput) {
 const { toggle: toggleArchive } = useOptimisticArchive({
   rows: documents,
   statusFilter: () => status.value,
+  filters: () => [hotelId.value, departmentId.value, category.value, status.value, search.value],
   commit: (document, archived) => api.setArchived(hotelId.value, document, archived),
   show: showNotice,
   messages: () => ({
@@ -324,6 +325,13 @@ const departmentItems = computed(() => [
             {{ document.departmentName }} · {{ messages.updated }}
             {{ formatDate(document.updatedAt) }}
           </small>
+          <template
+            v-if="document.status === 'archived'"
+            #status
+            ><span class="list-row-chip list-row-chip--archived">{{
+              messages.archived
+            }}</span></template
+          >
           <template #actions>
             <v-btn
               v-if="document.status === 'active'"

@@ -328,3 +328,11 @@ Labelled secondary actions that stand alone in a section (not a row action, not 
 - **Round while reading down:** on phones the floating action (`.module-primary-action`) shrinks to a 52px round icon when the header navigation row hides, and shows its label again on any upward scroll, near the top of the page and on keyboard focus. Rows keep their labelled actions reachable; a row's icon menu can still sit under the circle until the list moves a little.
 - **Name and motion:** the label is clipped, not removed, so screen readers still announce it. A trailing menu arrow is hidden while round. Reduced motion switches without animation.
 - **Icon:** because the icon stands alone while round, choose one that is clear by itself (plus for adding, a specific icon for anything else).
+
+## Five shared fixes — 26 December 2026
+
+- **Header:** the account button stays on the screen at every width. The palette button becomes a round icon from 1200px instead of 1050px, spacing and the wordmark are smaller from 760px, and a long hotel name ends in an ellipsis with the full name in its `title`.
+- **Placeholders:** `--workstel-placeholder-text` (#4C5A65) at full opacity instead of Vuetify's 38%, at least 4.5:1 also on a focused field. Typed text and select values use `--workstel-text-primary` once instead of being faded twice, so they stay clearly darker than an example. A label that has not moved up still hides its placeholder.
+- **Notices:** the snackbar's minimum width is 344px or the screen minus an 8px gap on each side, whichever is smaller.
+- **Archived records:** Vehicle Checklist, Bin Card, Documents, Sales CRM and Room Turnaround show a neutral "Archived" chip. An archived room tile has the muted background instead of 60% opacity, which made its text pale.
+- **Undo after a new search or filter:** `useOptimisticArchive` takes a required `filters` option. When a value changed since the archive, Undo reloads the list instead of inserting the row.

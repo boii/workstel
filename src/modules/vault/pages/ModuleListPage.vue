@@ -94,6 +94,7 @@ function saveEntry(input: VaultEntryInput, id?: string) {
 const { toggle: toggleArchive } = useOptimisticArchive({
   rows: entries,
   statusFilter: () => 'all',
+  filters: () => [],
   commit: async (entry, archived) => setStatus(entry.id, archived ? 'archived' : 'active', true),
   show: showNotice,
   messages: () => ({

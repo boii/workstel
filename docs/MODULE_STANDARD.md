@@ -89,11 +89,11 @@ This section is the one place for current visual, interaction and wording rules.
 - No sidebar, marketing banners, decorative animation, duplicate headers or fabricated metrics.
 - Desktop uses the shared thin header. Phones use one column, with the navigation under the top header row.
 - Write styles with the `:root` tokens in `src/styles.css`: `--workstel-font-*`, `--workstel-weight-*`, `--workstel-space-*`, `--workstel-radius-*`, `--workstel-shadow-*`, `--workstel-leading-*`, `--workstel-tracking-*`, `--workstel-icon-*` (as `v-icon size="var(--workstel-icon-sm)"`), the height tokens (`--workstel-touch-target`, `--workstel-control-*`, `--workstel-row-*`, `--workstel-header-height`), `--workstel-z-*`, the text, avatar, status and surface colours, and `rgb(var(--v-theme-primary))` for the primary colour. Do not write these values as literals.
-- Phone layout starts at 680px. Lists switch to the narrow row at 760px, the smallest phones are below 360px (`max-width: 359px`), and a toolbar inside `ModulePage` may use a 720px container query. The shared styles also switch at 1050px (header) and at container widths of 400px (toolbars) and 560px (`stack-table`); a module adds no breakpoint of its own. In script, use `usePhone()` from `src/shared/breakpoints.ts`.
+- Phone layout starts at 680px. Lists switch to the narrow row at 760px, the smallest phones are below 360px (`max-width: 359px`), and a toolbar inside `ModulePage` may use a 720px container query. The shared styles also switch at 1200px, 1050px and 760px (header) and at container widths of 400px (toolbars) and 560px (`stack-table`); a module adds no breakpoint of its own. In script, use `usePhone()` from `src/shared/breakpoints.ts`.
 
 ### Colour and contrast
 
-- Text reaches at least 4.5:1 against its background. This includes placeholders, counts, chips and text on buttons. Disabled controls are the only exception.
+- Text reaches at least 4.5:1 against its background. This includes placeholders (`--workstel-placeholder-text`), counts, chips and text on buttons. Disabled controls are the only exception.
 - #0096C7 (`rgb(var(--v-theme-primary))`) is the brand colour for icons, tab lines, borders, focus rings and tints. It reaches only 3.39:1 with white, so it never sits behind or forms small text.
 - `--workstel-primary-fill` (#007DA6) is the fill behind small white text: filled buttons and count badges. The theme applies it to `color="primary"` buttons.
 - `--workstel-primary-text` (#006F8F) is the primary tone for text on light surfaces.
@@ -144,7 +144,7 @@ Map every module status to one of five tones. Use `--workstel-<tone>-bg` with `-
 - The row's main action is `variant="tonal"` with `class="row-primary-action"` and no `color`. A second labelled action is `variant="text"` with `class="row-secondary-action"`. Everything else goes in the ⋮ `ActionMenu`.
 - Every row action has an `aria-label` that names the record: "More actions — Bath towel".
 - Do not show a menu that has no entries for this person.
-- Archive and restore apply at once with Undo for six seconds and no confirmation (`useOptimisticArchive`). An archived row passes `archived`, which only shades it slightly, so it also shows a neutral "Archived" chip in `#status`.
+- Archive and restore apply at once with Undo for six seconds and no confirmation (`useOptimisticArchive`). Pass every search and filter value of the page in its `filters` option, so Undo never puts a record into results that it does not match. An archived row passes `archived`, which only shades it slightly, so it also shows a neutral "Archived" chip (`list-row-chip list-row-chip--archived`) in `#status`.
 
 ### Buttons and touch size
 
@@ -238,19 +238,15 @@ Touch size, text fit, wording, tab position, optional marks and behaviour are **
 
 Known on 26 December 2026. Fix an entry with the next change to that page, then remove it here.
 
-- **Links:** the back link on every module page (28px) and the account links in Vault and Sales CRM (17 to 20px) are smaller than the touch size proposed above.
+- **Links:** the back link on every module page (28px), the account links in Vault and Sales CRM (17 to 20px), and the room numbers (23px) and sort buttons (17px) in the Room Turnaround list are smaller than the touch size proposed above.
 - **Tabs:** Sales CRM keeps its tabs on their own row on desktop. Sales CRM and Room Turnaround tabs have no `aria-label`.
 - **Heading actions on phones:** in AC Care, Casual Attendance, Sales CRM and Room Turnaround they take extra rows above the list. The Recap tab of Casual Attendance shows three.
 - **Optional marks missing:** storage location and minimum stock (Bin Card); floor and room type (Room Turnaround); contact fields, room nights, arrival and departure (Sales CRM); origin and the leave note (Casual Attendance); website and notes (Vault).
 - **Wording:** AC Care "Atur ulang filter", "Tindakan lain" and "tidak memiliki izin"; Casual Attendance "Aksi lainnya", "tidak memiliki izin", "Isian ini terlalu panjang" and "Contoh" without a colon; Vault "Edit akun", "Nilai terlalu panjang" and "Tersalin"; the profile text that says "Room Turnaround" in Indonesian; the Users hint "atur ulang filter".
 - **Dates:** the Vault audit log, the platform audit log and the Vault account detail use the American format in English.
-- **Shared header:** the account button is partly or fully outside the screen from 681 to about 720px and from 1051 to about 1140px, measured with the demo hotel name. A longer hotel name widens the second range.
-- **Placeholders:** Vuetify draws them at 38% opacity, about 2.3:1 on the field background. This affects search prompts and examples on every page; fix it once in the shared styles.
-- **Notices on the smallest phones:** the snackbar has a minimum width of 344px, so at 320px it is cut by about 12px on each side. Undo stays usable; fix it once in `UndoSnackbar`.
-- **Archived rows:** Vehicle Checklist, Bin Card, Documents and Sales CRM only shade them, without the word "Archived".
-- **Undo while searching:** `useOptimisticArchive` checks the status filter but not the search text, so Undo can put a row back into results that it does not match.
+- **Hints under fields:** Vuetify draws them at 60% opacity, about 3:1 on white. This affects every form; fix it once in the shared styles.
 - **Touch size of chips:** the remove icon in `EmptyFilterChips` is about 11px high; fix it once there.
-- **Icon buttons without a `title`:** Close in `ModuleDialog`, six buttons in `App.vue`, and one each in the Sales CRM account detail and the Vault account list. They do have an `aria-label`.
+- **Icon buttons without a `title`:** Close in `ModuleDialog`, seven buttons in `App.vue`, and one each in the Sales CRM account detail and the Vault account list. They do have an `aria-label`.
 - **Search length:** AC Care (80), Casual Attendance (80 and 100), Vehicle Checklist (100) and Users (254) differ from 150; the dashboard and Vault have no limit. Room Turnaround keeps 10, because it searches room numbers.
 - **Breakpoints:** Sales CRM has one at 900px for its summary tiles, and `src/styles.css` has one at 360px next to the 359px rule.
 - **Paging:** Users (500), AC Care units (1000) and the Casual Attendance day and recap (500) load in one request. The Vault and platform audit logs show the latest 100 without Load more.

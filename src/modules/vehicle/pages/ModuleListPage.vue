@@ -163,6 +163,7 @@ async function saveVehicle(input: VehicleInput) {
 const { toggle: toggleArchive } = useOptimisticArchive({
   rows: vehicles,
   statusFilter: () => status.value,
+  filters: () => [hotelId.value, departmentId.value, status.value, search.value],
   commit: (vehicle, archived) => api.setArchived(hotelId.value, vehicle, archived),
   show: showNotice,
   messages: () => ({
@@ -308,6 +309,11 @@ const departmentItems = computed(() => [
           <span class="vehicle-plate">{{ vehicle.plateNumber }}</span>
           <small>{{ vehicle.departmentName }}</small>
           <template #status>
+            <span
+              v-if="vehicle.status === 'archived'"
+              class="list-row-chip list-row-chip--archived"
+              >{{ messages.archived }}</span
+            >
             <small>{{ messages.lastInspection }}</small>
             <template v-if="vehicle.lastInspectedAt">
               <span

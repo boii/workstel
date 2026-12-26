@@ -36,12 +36,18 @@ interface OptimisticArchiveOptions<T extends ArchivableRecord> {
   rows: Ref<T[]>;
   /** The list's status filter; rows that no longer match leave the list. */
   statusFilter: () => 'active' | 'archived' | 'all';
+  /**
+   * Everything that decides which rows the server returns: search, status, department and so
+   * on. Leave it empty when the page itself filters `rows`. After a change here only the
+   * server knows whether a row still belongs in the list, so Undo reloads instead of adding it.
+   */
+  filters: () => readonly unknown[];
   /** Calls the module API. The server still checks permissions and the version. */
   commit: (record: T, archived: boolean) => Promise<void>;
   show: (message: string, undo?: (() => void) | null) => void;
   messages: () => { archived: string; restored: string };
   errorMessage: (error: unknown) => string;
-  /** Reloads from the server when an Undo is rejected. */
+  /** Reloads from the server when an Undo is rejected or the filters changed meanwhile. */
   reload: () => Promise<void> | void;
 }
 
@@ -53,6 +59,9 @@ interface OptimisticArchiveOptions<T extends ArchivableRecord> {
 export function useOptimisticArchive<T extends ArchivableRecord>(
   options: OptimisticArchiveOptions<T>,
 ) {
+  let view = 0;
+  watch(options.filters, () => view++, { flush: 'sync' });
+
   function place(row: T, index: number) {
     const rest = options.rows.value.filter((entry) => entry.id !== row.id);
     const filter = options.statusFilter();
@@ -66,30 +75,34 @@ export function useOptimisticArchive<T extends ArchivableRecord>(
   async function toggle(record: T) {
     const archiving = record.status === 'active';
     const index = options.rows.value.findIndex((entry) => entry.id === record.id);
+    const startedIn = view;
     const changed = { ...record, status: archiving ? 'archived' : 'active' } as T;
     place(changed, index);
     options.show(doneMessage(archiving));
     try {
       await options.commit(record, archiving);
     } catch (error) {
-      place(record, index);
+      if (view === startedIn) place(record, index);
       options.show(options.errorMessage(error));
       return;
     }
     const committed = { ...changed, version: record.version + 1 };
-    if (options.rows.value.some((entry) => entry.id === committed.id)) place(committed, index);
-    options.show(doneMessage(archiving), () => void undo(committed, record, index));
+    options.show(doneMessage(archiving), () => void undo(committed, record, index, startedIn));
+    if (view !== startedIn) await options.reload();
+    else if (options.rows.value.some((entry) => entry.id === committed.id)) place(committed, index);
   }
 
-  async function undo(committed: T, original: T, index: number) {
-    place({ ...original, version: committed.version + 1 }, index);
+  async function undo(committed: T, original: T, index: number, archivedIn: number) {
+    if (view === archivedIn) place({ ...original, version: committed.version + 1 }, index);
     options.show(doneMessage(original.status === 'archived'));
     try {
       await options.commit(committed, original.status === 'archived');
     } catch (error) {
       options.show(options.errorMessage(error));
       await options.reload();
+      return;
     }
+    if (view !== archivedIn) await options.reload();
   }
 
   return { toggle };

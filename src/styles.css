@@ -64,6 +64,8 @@
   --workstel-text-primary: rgba(0, 0, 0, 0.87);
   --workstel-avatar-bg: #e8edf0;
   --workstel-avatar-text: #526774;
+  /* Example and search text in empty fields: 4.5:1 or more, also on a focused field. */
+  --workstel-placeholder-text: #4c5a65;
   /* Line heights: compact labels and rows, body text, descriptions, long help text. */
   --workstel-leading-tight: 1.4;
   --workstel-leading-normal: 1.5;
@@ -172,11 +174,24 @@ p {
   height: var(--workstel-control-sm) !important;
 }
 .v-field__input {
+  /* Vuetify fades field text twice; at full strength it stays darker than example text. */
+  color: var(--workstel-text-primary);
+  opacity: 1;
   font-size: var(--workstel-font-md);
 }
 /* A prompt that is still too long ends in "…" instead of mid-letter. */
 .v-field__input:placeholder-shown {
   text-overflow: ellipsis;
+}
+/* Vuetify's 344px minimum is wider than the smallest phones. */
+.v-snackbar__wrapper {
+  min-width: min(344px, 100vw - 2 * var(--workstel-space-2));
+}
+/* Vuetify draws example text at 38%. A label that has not floated yet still hides it. */
+.v-field:is(.v-field--no-label, .v-field--active) .v-field__input::placeholder,
+.v-field:is(.v-field--no-label, .v-field--active) .v-field__input input::placeholder {
+  color: var(--workstel-placeholder-text);
+  opacity: 1;
 }
 .v-table {
   font-family: 'Noto Sans', sans-serif;
@@ -259,6 +274,10 @@ p {
   border-left: 1px solid var(--workstel-border);
   padding-left: var(--workstel-space-5);
   white-space: nowrap;
+  /* A long name gives way before the navigation and the buttons do. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .top-nav {
   display: flex;
@@ -326,7 +345,8 @@ p {
   border-radius: var(--workstel-radius-sm);
   background: white;
 }
-@media (max-width: 1050px) {
+/* Sooner than the rest of the header, so the hotel name keeps its room. */
+@media (max-width: 1200px) {
   /* Label hidden: the button becomes a round icon button like its neighbours. */
   .palette-button {
     width: var(--workstel-control-md);
@@ -710,6 +730,19 @@ footer small {
     flex-wrap: wrap;
   }
 }
+/* Small tablets: tighter spacing keeps the account button on the screen. */
+@media (max-width: 760px) {
+  .header-inner {
+    gap: var(--workstel-space-3);
+    padding: 0 var(--workstel-space-4);
+  }
+  .wordmark {
+    font-size: 21px; /* token-exempt: wordmark */
+  }
+  .top-nav {
+    gap: var(--workstel-space-3);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -800,9 +833,6 @@ footer small {
     gap: 0;
     padding: var(--workstel-space-2) var(--workstel-page-gutter) 0;
     align-content: space-between;
-  }
-  .wordmark {
-    font-size: 21px; /* token-exempt: wordmark */
   }
   .header-actions {
     order: 1;

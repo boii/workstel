@@ -70,6 +70,7 @@ const { notice, undoAction, show: showNotice } = useUndoNotice();
 const { toggle: toggleArchive } = useOptimisticArchive({
   rows: records,
   statusFilter: () => status.value,
+  filters: () => [status.value, search.value],
   commit: async (record, archived) => {
     store = store.map((row) =>
       row.id === record.id
@@ -210,7 +211,9 @@ function save() {
           <template
             v-if="record.status === 'archived'"
             #status
-            ><span class="list-row-chip record-archived">{{ messages.archived }}</span></template
+            ><span class="list-row-chip list-row-chip--archived">{{
+              messages.archived
+            }}</span></template
           >
           <template #actions>
             <ActionMenu :label="messages.moreActions + ' — ' + record.name"
@@ -271,9 +274,3 @@ function save() {
     />
   </div>
 </template>
-<style scoped>
-.record-archived {
-  background: var(--workstel-neutral-bg);
-  color: var(--workstel-neutral-text);
-}
-</style>
