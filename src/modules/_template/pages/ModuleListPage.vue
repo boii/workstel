@@ -97,6 +97,8 @@ function openForm(record: Row | null = null) {
   error.value = '';
   dialog.value = true;
 }
+// A real module saves through api.ts: set a saving flag, pass it as `busy` to ModuleDialog
+// and as `loading` to the save button, and show a failed request as an alert in the form.
 function save() {
   const value = name.value.trim();
   if (!value) {
@@ -205,6 +207,11 @@ function save() {
           :archived="record.status === 'archived'"
         >
           <strong>{{ record.name }}</strong>
+          <template
+            v-if="record.status === 'archived'"
+            #status
+            ><span class="list-row-chip record-archived">{{ messages.archived }}</span></template
+          >
           <template #actions>
             <ActionMenu :label="messages.moreActions + ' — ' + record.name"
               ><v-list-item
@@ -264,3 +271,9 @@ function save() {
     />
   </div>
 </template>
+<style scoped>
+.record-archived {
+  background: var(--workstel-neutral-bg);
+  color: var(--workstel-neutral-text);
+}
+</style>
