@@ -227,6 +227,36 @@
     border-radius: var(--workstel-radius-pill);
     /* Measured header shadow token (DESIGN_REFERENCE.md). */
     box-shadow: var(--workstel-shadow-header);
+    transition:
+      padding-inline 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+  .module-page-actions > .v-btn.module-primary-action > .v-btn__content {
+    max-width: 240px;
+    overflow: hidden;
+    white-space: nowrap;
+    transition:
+      max-width 0.2s ease,
+      opacity 0.2s ease;
+  }
+  /* While scrolling down (the header signal, App.vue) only the round icon stays, so row actions
+     are not covered. The label is clipped, not removed, so it still names the button, and it
+     returns on keyboard focus. */
+  .v-application:has(.portal-header--collapsed)
+    .module-page-actions
+    > .v-btn.module-primary-action:not(:focus-visible) {
+    min-width: var(--workstel-control-xl);
+    padding-inline: 0;
+    > .v-btn__content {
+      max-width: 0;
+      opacity: 0;
+    }
+    > .v-btn__prepend {
+      margin-inline: 0;
+    }
+    > .v-btn__append {
+      display: none;
+    }
   }
   /* Room below the footer, the last thing on the page, so nothing stays under the button. */
   .workspace-content:has(.module-page-actions > .module-primary-action) > footer {
@@ -235,5 +265,11 @@
   /* With only the floating action left, the empty actions row should not add a gap. */
   .module-page-actions:has(> .module-primary-action:only-child) {
     display: contents;
+  }
+}
+@media (max-width: 680px) and (prefers-reduced-motion: reduce) {
+  .module-page-actions > .v-btn.module-primary-action,
+  .module-page-actions > .v-btn.module-primary-action > .v-btn__content {
+    transition: none;
   }
 }

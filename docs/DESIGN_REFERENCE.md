@@ -320,3 +320,9 @@ Labelled secondary actions that stand alone in a section (not a row action, not 
 
 - **Filled buttons and count badges:** `--workstel-primary-fill` (#007DA6) sits behind small white text at 4.68:1; white on #0096C7 is 3.39:1. Hover, focus and pressed states darken the fill instead of lightening it (measured from pixels: hover 5.01, focus 5.67; while held down 4.33, because the ripple is drawn over the label). Disabled buttons keep the default pale look. #0096C7 stays the brand colour for icons, tab lines, borders, focus rings and the tonal row-action tint. A test keeps the fill and `--workstel-primary-text` at 4.5:1 or more with white.
 - **Fields on phones and touch screens:** every compact input and select is 44px high instead of 40px, including date fields and forms. The extra height is split, so text, labels and icons stay centred. Fields used with a mouse keep 40px. The Filters and Vault audit buttons no longer need a -2px offset beside search.
+
+## Floating action while scrolling — 26 December 2026
+
+- **Round while reading down:** on phones the floating action (`.module-primary-action`) shrinks to a 52px round icon when the header navigation row hides, and shows its label again on any upward scroll, near the top of the page and on keyboard focus. Rows keep their labelled actions reachable; a row's icon menu can still sit under the circle until the list moves a little.
+- **Name and motion:** the label is clipped, not removed, so screen readers still announce it. A trailing menu arrow is hidden while round. Reduced motion switches without animation.
+- **Icon:** because the icon stands alone while round, choose one that is clear by itself (plus for adding, a specific icon for anything else).
