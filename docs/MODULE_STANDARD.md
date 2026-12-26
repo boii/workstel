@@ -144,7 +144,7 @@ Map every module status to one of five tones. Use `--workstel-<tone>-bg` with `-
 - The row's main action is `variant="tonal"` with `class="row-primary-action"` and no `color`. A second labelled action is `variant="text"` with `class="row-secondary-action"`. Everything else goes in the ⋮ `ActionMenu`.
 - Every row action has an `aria-label` that names the record: "More actions — Bath towel".
 - Do not show a menu that has no entries for this person.
-- Archive and restore apply at once with Undo for six seconds and no confirmation (`useOptimisticArchive`). Pass every search and filter value of the page in its `filters` option, so Undo never puts a record into results that it does not match. An archived row passes `archived`, which only shades it slightly, so it also shows a neutral "Archived" chip (`list-row-chip list-row-chip--archived`) in `#status`.
+- Archive and restore apply at once with Undo for six seconds and no confirmation (`useOptimisticArchive`). Pass every search and filter value of the page in its `filters` option, so Undo reloads instead of putting a record into results that it does not match; new results are noticed by themselves. An archived row passes `archived`, which only shades it slightly, so it also shows a neutral "Archived" chip (`list-row-chip list-row-chip--archived`) in `#status`.
 
 ### Buttons and touch size
 

@@ -49,10 +49,17 @@ function page() {
     state,
     toggle,
     ids: () => rows.value.map((entry) => entry.id).join(''),
+    /** Typing only; the results arrive later through `load`. */
+    type: (text: string) => (search.value = text),
+    load: () => (rows.value = query()),
     /** A new search, loaded by the page as usual. */
     find: (text: string) => {
       search.value = text;
       rows.value = query();
+    },
+    loadMore: (entry: Row) => {
+      store = [...store, entry];
+      rows.value = [...rows.value, entry];
     },
     showStatus: (value: 'active' | 'archived' | 'all') => {
       status.value = value;
@@ -118,6 +125,60 @@ test('a rejected archive puts the row back, but not into other results', async (
   moved.duringCommit(() => moved.find('towel'));
   await moved.toggle(moved.rows.value[1]);
   assert.equal(moved.ids(), 'ac');
+});
+
+test('results that arrive after the archive count as a new list', async () => {
+  const list = page();
+  list.type('towel');
+  await list.toggle(list.rows.value[1]);
+  assert.equal(list.ids(), 'ac');
+  list.load();
+  await list.undo();
+  assert.equal(list.ids(), 'ac');
+  assert.equal(list.state.reloads, 1);
+});
+
+test('results that arrive in a list emptied by the archive count as a new list', async () => {
+  const list = page();
+  list.find('soap');
+  list.type('towel');
+  await list.toggle(list.rows.value[0]);
+  assert.equal(list.ids(), '');
+  list.load();
+  await list.undo();
+  assert.equal(list.ids(), 'ac');
+});
+
+test('a rejected archive comes back when a filter changed and changed back', async () => {
+  const list = page();
+  list.state.reject = true;
+  list.duringCommit(() => {
+    list.type('t');
+    list.type('');
+  });
+  await list.toggle(list.rows.value[1]);
+  assert.equal(list.ids(), 'abc');
+  assert.equal(list.state.message, 'failed');
+  assert.equal(list.state.reloads, 1);
+});
+
+test('Undo never shows a row of the old list while it is being saved', async () => {
+  const list = page();
+  await list.toggle(list.rows.value[1]);
+  list.find('towel');
+  const seen: string[] = [];
+  list.duringCommit(() => seen.push(list.ids()));
+  await list.undo();
+  assert.deepEqual(seen, ['ac']);
+});
+
+test('loading more rows keeps the place for Undo', async () => {
+  const list = page();
+  await list.toggle(list.rows.value[1]);
+  list.loadMore(row('d', 'Sheets'));
+  await list.undo();
+  assert.equal(list.ids(), 'abcd');
+  assert.equal(list.state.reloads, 0);
 });
 
 test('a rejected Undo reloads the list once', async () => {
