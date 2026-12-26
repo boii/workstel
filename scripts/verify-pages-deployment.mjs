@@ -6,6 +6,7 @@ const local = await readFile('dist/index.html', 'utf8');
 const assets = [...local.matchAll(/(?:src|href)="(\/assets\/[^"\s]+\.(?:js|css))"/g)].map(
   (match) => match[1],
 );
+const longLived = 'public, max-age=31536000, immutable';
 if (assets.length < 2) throw Error('Expected built JavaScript and CSS assets in dist/index.html.');
 
 let failure = '';
@@ -22,6 +23,8 @@ for (let attempt = 1; attempt <= 6; attempt++) {
       throw Error('Production HTML does not reference the expected build assets yet.');
     if (!response.headers.get('x-robots-tag')?.includes('noindex'))
       throw Error('Production noindex header is missing.');
+    if (response.headers.get('cache-control') !== 'no-store')
+      throw Error('Production HTML must not be stored by browsers.');
     const csp = response.headers.get('content-security-policy') ?? '';
     const connect = csp.split(';').find((directive) => directive.trim().startsWith('connect-src '));
     const prepared = await readFile('dist/_headers', 'utf8');
@@ -44,10 +47,22 @@ for (let attempt = 1; attempt <= 6; attempt++) {
         asset.endsWith('.js') ? !/(?:javascript|ecmascript)/.test(type) : !type.includes('text/css')
       )
         throw Error('A deployed asset returned an unexpected content type.');
+      if (result.headers.get('cache-control') !== longLived)
+        throw Error('A deployed asset is not kept by browsers between visits.');
       await result.body?.cancel();
     }
+    // A name that does not exist must not be answered with index.html that browsers then keep.
+    const missing = await globalThis.fetch(origin + '/assets/missing-' + Date.now() + '.js', {
+      redirect: 'error',
+      signal: AbortSignal.timeout(15000),
+    });
+    await missing.body?.cancel();
+    if (missing.status !== 404 || missing.headers.get('cache-control') !== 'no-store')
+      throw Error('A missing asset must return an uncached 404.');
     console.log(
-      'Verified production build assets, scoped CSP and noindex headers at ' + origin + '.',
+      'Verified production build assets, caching, scoped CSP and noindex headers at ' +
+        origin +
+        '.',
     );
     process.exit(0);
   } catch (error) {

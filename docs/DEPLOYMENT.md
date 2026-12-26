@@ -644,3 +644,10 @@ Known gap: closing the dialog after a lost reply and pressing Done again before 
 ## Small UI consistency fixes — 25 December 2026
 
 Commit 7e3e62e (frontend only, no migration), replacing 6d01d8f: the fixes listed in DESIGN_REFERENCE.md, "Small consistency fixes". Lint, tests (219) and `npm run build:production` passed locally. The bundle was published through Wrangler Direct Upload as deployment `f1ba26a6` (production https://workstel.pages.dev/). `scripts/verify-pages-deployment.mjs` passed with production entry asset `index-B0P2ywYO.js`. To go back, roll back to deployment `2bc6955a` in Cloudflare Pages; this was not tried. The signed-in production pages were not opened.
+
+## Build files kept by the browser — 26 December 2026
+
+Frontend configuration only, no migration. Production sent every file under `/assets/` with `Cache-Control: no-store, public, max-age=31536000, immutable`, because Cloudflare Pages joins the headers of all matching `_headers` rules. Browsers follow `no-store`, so each visit downloaded the scripts, styles and fonts again. The `/assets/*` rule now removes the inherited value first (`! Cache-Control`). Pages, `robots.txt` and `/api/session` keep `no-store`.
+
+- `public/assets/404.html` is required. Without it Pages answers a missing `/assets/` file with `index.html` and status 200, and browsers would keep that page for a year under a script's name. A visit during a deployment, or a rollback, could then leave someone with a broken app. With the file, a missing asset is an uncached 404. Do not add a top-level `404.html`: that would turn off the fallback that opens module addresses such as `/bin-card`.
+- `scripts/verify-pages-deployment.mjs` now checks both, so it fails against releases from before this change, including after a rollback to one of them.

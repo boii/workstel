@@ -7,5 +7,9 @@
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
   Cache-Control: no-store
 
+# Rules that match the same file are joined, so drop the no-store from above first. File names
+# here change with their content. assets/404.html makes a missing file a real 404 (no-store)
+# instead of index.html, which browsers would otherwise keep for a year under that name.
 /assets/*
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
