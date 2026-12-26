@@ -105,18 +105,33 @@ test('flags raw Vuetify primitives in feature code only', () => {
   assert.deepEqual(rules('src/shared/module-dialog.vue', vue), []);
 });
 
-test('small text tokens reach 4.5:1 with white', () => {
+test('small text tokens reach 4.5:1 on their backgrounds', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const luminance = (hex: string) =>
     [1, 3, 5]
       .map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
       .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
       .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-  for (const token of ['primary-fill', 'primary-text']) {
-    const hex = css.match(new RegExp(`--workstel-${token}: (#[0-9a-f]{6});`))?.[1];
-    assert.ok(hex, token);
-    assert.ok(1.05 / (luminance(hex) + 0.05) >= 4.5, `${token} ${hex}`);
-  }
+  const token = (name: string) => {
+    const hex = css.match(new RegExp(`--workstel-${name}: (#[0-9a-f]{6});`))?.[1];
+    assert.ok(hex, name);
+    return hex;
+  };
+  const check = (name: string, text: string, background: string) => {
+    const [dark, light] = [luminance(text), luminance(background)].sort((a, b) => a - b);
+    assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, `${name}: ${text} on ${background}`);
+  };
+  check('white on primary-fill', '#ffffff', token('primary-fill'));
+  for (const text of ['primary-text', 'text-secondary'])
+    for (const [name, background] of [
+      ['white', '#ffffff'],
+      ['page', '#f2f5f8'],
+      ['muted', token('surface-muted')],
+      ['subtle', token('surface-subtle')],
+    ])
+      check(`${text} on ${name}`, token(text), background);
+  for (const tone of ['success', 'warning', 'danger', 'info', 'neutral', 'avatar'])
+    check(tone, token(`${tone}-text`), token(`${tone}-bg`));
 });
 
 test('the dark button overlay leaves disabled buttons pale', () => {

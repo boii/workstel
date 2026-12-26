@@ -117,7 +117,7 @@ The [Quality workflow](.github/workflows/ci.yml) runs `npm run check` and deploy
 | -------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | [AGENTS.md](AGENTS.md)                                                                 | Contributor rules                                  |
 | [Module standard](docs/MODULE_STANDARD.md)                                             | Required files, isolation, API, security, UI rules |
-| [Design reference](docs/DESIGN_REFERENCE.md)                                           | Approved desktop/mobile baseline and design tokens |
+| [Design reference](docs/DESIGN_REFERENCE.md)                                           | Measured baseline and history of design changes    |
 | [Engineering workflow](docs/ENGINEERING.md)                                            | Development process                                |
 | [Routing](docs/ROUTING.md)                                                             | Module routes and URLs                             |
 | [Session and auth](docs/SESSION_AUTH.md)                                               | Sign-in and session handling                       |

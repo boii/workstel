@@ -1,0 +1,31 @@
+/*
+ * Search and filters above a record list. New modules use this instead of their own grid:
+ * search takes the free width, each filter 180px. Below 720px of page width the filters wrap
+ * under search; on phones FilterGroup folds them into one button beside search.
+ */
+.list-toolbar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--workstel-space-2);
+}
+.list-toolbar > * {
+  flex: 0 1 180px;
+  min-width: 0;
+}
+.list-toolbar > .list-toolbar-search {
+  flex: 1 1 0;
+}
+.list-toolbar > .filter-group-button {
+  flex: none;
+}
+@container (max-width: 720px) {
+  .list-toolbar:not(:has(> .filter-group-button)) {
+    flex-wrap: wrap;
+  }
+  .list-toolbar:not(:has(> .filter-group-button)) > * {
+    flex: 1 1 140px;
+  }
+  .list-toolbar:not(:has(> .filter-group-button)) > .list-toolbar-search {
+    flex-basis: 100%;
+  }
+}

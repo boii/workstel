@@ -1,6 +1,6 @@
 # Workstel contributor instructions
 
-Read docs/MODULE_STANDARD.md and docs/DESIGN_REFERENCE.md before adding or changing a module.
+Read docs/MODULE_STANDARD.md before adding or changing a module. Its UI/UX rulebook holds the current visual, interaction and wording rules; docs/DESIGN_REFERENCE.md holds the measurements and history.
 Preserve the approved desktop/mobile visual baseline. Use Vue, TypeScript, Vuetify, Quicksand, MDI and existing theme tokens.
 Use English for code, comments and default system copy. Add typed Indonesian translations for new system copy.
 Create modules with npm run module:new -- <module-id> "<English title>".

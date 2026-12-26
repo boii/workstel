@@ -1,6 +1,6 @@
 # Workstel module standard
 
-Status: mandatory for all new modules. Approved visual reference: DESIGN_REFERENCE.md.
+Status: mandatory for all new modules. Current visual, interaction and wording rules: [UI/UX rulebook](#uiux-rulebook). Measurements and history: DESIGN_REFERENCE.md.
 The production shell uses Supabase authentication, membership authorization, Vault metadata RPCs and, once their migrations are installed, the Vehicle Checklist and Bin Card RPCs with module-specific grants. Other modules and cross-module event delivery remain unavailable. See DEPLOYMENT.md for verified commissioning evidence; source implementation alone does not prove production acceptance.
 
 ## Create a module
@@ -77,25 +77,185 @@ Vault stores metadata and secret references in the portal; secret values require
 Never put credentials, secrets or sensitive operational data in localStorage, logs, analytics or events.
 Frontend permission states must mirror server capabilities, without replacing server enforcement.
 
-## Visual and interaction standard
+## UI/UX rulebook
 
-Vue + TypeScript + Vite + Vuetify; use shared/ModulePage.vue and the global Vuetify theme.
-Quicksand UI, Noto Sans tables, MDI icons; primary #0096C7 (filled buttons #007DA6), background #F2F5F8, white cards, 6px radius.
-Use the exact measured shadow tokens in DESIGN_REFERENCE.md.
-Write styles with the `:root` tokens in src/styles.css: `--workstel-font-*`, `--workstel-weight-*`, `--workstel-space-*`, `--workstel-radius-*`, `--workstel-shadow-*`, `--workstel-leading-*`, `--workstel-tracking-*`, `--workstel-icon-*` (as `v-icon size="var(--workstel-icon-sm)"`), the height tokens (`--workstel-touch-target`, `--workstel-control-*`, `--workstel-row-*`, `--workstel-header-height`), `--workstel-z-*`, the text, avatar, status and surface colours, and `rgb(var(--v-theme-primary))` for the primary colour. Take dialog widths from `dialogWidth` in src/shared/dialog-widths.ts. Do not write these values as literals in module styles or templates. `npm run styles:check` (part of `npm run build`) rejects such literals; a deliberate exception needs a `token-exempt: <reason>` comment on the same line or the line above.
-Render record lists as `<ul class="list-rows">` with `ListRow` from src/shared/list-row.vue: identity in the default slot (with an optional `icon`), status in `#status` (use `list-row-chip` for a status chip), actions in `#actions`. Do not write row grids, padding, separators or narrow-screen row rules in a module. Give the row's main action `variant="tonal"` and `class="row-primary-action"` (no `color`), and give every row action an `aria-label` that names the record. Secondary actions use `variant="text"` with `class="row-secondary-action"`; further actions go in the ⋮ menu.
-No sidebar, marketing banners, decorative animations, duplicate headers or fabricated metrics.
-Desktop uses the shared thin header. Mobile uses one-column cards, full-width search and navigation beneath the top header row.
-Pages include a title, one primary action, search/filter where needed, content and pagination.
-Open every dialog with `ModuleDialog` from src/shared/module-dialog.vue. On phones it is a centred popup with a 12px gap on every side, sized to its content; add `fullscreen` only for long forms and views whose length grows with records, which then fill the height. Pass `dirty` from forms with several fields, and close Cancel through the `close` function of the `#actions` slot. For a confirmation, pass `confirm-label` (plus `destructive` when it removes access or data) and handle `@confirm` instead of writing the footer.
-Put a record's further actions, and other small action menus, in `ActionMenu` from src/shared/action-menu.vue rather than `v-menu`. For phone-only behaviour in script, use `usePhone()` from src/shared/breakpoints.ts instead of comparing widths.
-Show notices with `UndoSnackbar` from src/shared/undo-snackbar.vue (pass `:undo="null"` when there is nothing to undo).
-In src/modules, src/users, src/admin and src/profile, `npm run styles:check` rejects raw `<v-dialog>`, `<v-menu>`, `<v-snackbar>` and `<v-list>` (list items inside `ActionMenu` are fine), and media queries other than 680px (phone layout), 760px (narrow list rows) and 359px (smallest phones). A deliberate exception uses the same `token-exempt: <reason>` comment.
-Loading uses skeletons; errors have safe messages and retry; distinguish empty data from no search results.
-Forms have visible labels, inline validation, saving state, submit protection, success feedback and cancellation.
-Verify denied access, expired sessions, offline/network failures and conflicting edits when backend exists.
-Preserve focus, dialog Escape behavior, keyboard access, touch targets and reduced-motion preferences.
-Verify 390px mobile and desktop with no horizontal page overflow. Dense tables may scroll within a labeled region.
+This section is the one place for current visual, interaction and wording rules. It covers every module, Users, Settings, the audit pages and the sign-in page. [DESIGN_REFERENCE.md](DESIGN_REFERENCE.md) keeps the measurements and the dated history; when the two differ, this section wins. When a rule changes, change it here in the same commit and add a dated note there.
+
+`src/modules/_template` follows these rules; start from it. Pages that do not follow a rule yet are listed under [Not followed yet](#not-followed-yet). A rule marked **Proposal** is not approved; see [Open decisions](#open-decisions).
+
+### Foundations
+
+- Vue, TypeScript, Vite and Vuetify with the global theme. Quicksand for the UI, Noto Sans in tables, MDI icons, 6px corners, white cards on #F2F5F8.
+- No sidebar, marketing banners, decorative animation, duplicate headers or fabricated metrics.
+- Desktop uses the shared thin header. Phones use one column, with the navigation under the top header row.
+- Write styles with the `:root` tokens in `src/styles.css`: `--workstel-font-*`, `--workstel-weight-*`, `--workstel-space-*`, `--workstel-radius-*`, `--workstel-shadow-*`, `--workstel-leading-*`, `--workstel-tracking-*`, `--workstel-icon-*` (as `v-icon size="var(--workstel-icon-sm)"`), the height tokens (`--workstel-touch-target`, `--workstel-control-*`, `--workstel-row-*`, `--workstel-header-height`), `--workstel-z-*`, the text, avatar, status and surface colours, and `rgb(var(--v-theme-primary))` for the primary colour. Do not write these values as literals.
+- Phone layout starts at 680px. Lists switch to the narrow row at 760px, the smallest phones are below 360px (`max-width: 359px`), and a toolbar inside `ModulePage` may use a 720px container query. Use no other breakpoints. In script, use `usePhone()` from `src/shared/breakpoints.ts`.
+
+### Colour and contrast
+
+- Text reaches at least 4.5:1 against its background. This includes placeholders, counts, chips and text on buttons. Disabled controls are the only exception.
+- #0096C7 (`rgb(var(--v-theme-primary))`) is the brand colour for icons, tab lines, borders, focus rings and tints. It reaches only 3.39:1 with white, so it never sits behind or forms small text.
+- `--workstel-primary-fill` (#007DA6) is the fill behind small white text: filled buttons and count badges. The theme applies it to `color="primary"` buttons.
+- `--workstel-primary-text` (#006F8F) is the primary tone for text on light surfaces.
+- Never use colour alone for a meaning; add text or an icon.
+
+### Status colours
+
+Map every module status to one of five tones. Use `--workstel-<tone>-bg` with `--workstel-<tone>-text`, and `list-row-chip` for the chip in a row. Chips are tints without a border.
+
+| Tone    | Meaning                                  | Examples                                    |
+| ------- | ---------------------------------------- | ------------------------------------------- |
+| success | Done, passed or good                     | Won, Passed, Finished                       |
+| warning | Needs attention soon                     | Low stock, Due today, Paused                |
+| danger  | Blocked, failed, overdue or out          | Out of stock, Overdue, Failed               |
+| info    | In progress                              | Cleaning in progress, Proposal, Negotiation |
+| neutral | Not started, or closed without a problem | Lead, Not started, Lost, Archived           |
+
+### Page layout
+
+- Build pages with `ModulePage`. From top to bottom: back link, title with the record count under it, heading actions, demo notice, summary tiles or a running-task banner, tabs and toolbar, content, Load more.
+- A page has one filled primary action, placed last in the heading. Other heading actions are text or icon buttons before it. Two exceptions are recorded: Room Turnaround has no filled heading action, because the room tile is the action, and My attendance has its primary button in the card.
+- A page without anything to create leaves the primary action out. A person without the permission does not see the action.
+- **Proposal:** a phone shows at most two secondary heading actions; more go into one `ActionMenu`.
+
+### Floating primary action
+
+- Give the page's main action `class="module-primary-action"`. On phones it floats at the bottom right, shrinks to a 52px round icon while the reader scrolls down, and shows its label again on any upward scroll, at the top and on keyboard focus. Use one per page.
+- Choose an icon that is clear on its own: plus for adding, a specific icon for anything else.
+- Its reserved space sits below the page footer, so the end of the list and the version line stay free. It may cover a row's icon menu only until the list moves a little, and it never covers a labelled row action while it is round.
+
+### Tabs
+
+- Use tabs for views of the same module, not for filters or steps: `v-tabs` with `color="primary"`, `density="compact"`, an icon and label per tab, and an `aria-label`.
+- Tabs and the active tab's toolbar share one row. Below a 720px container the tabs take their own line above search, with a bottom border.
+- Summary tiles and running-task banners go above the tabs. A tab that has its own URL follows [ROUTING.md](ROUTING.md).
+
+### Search, filters and paging
+
+- Search is a `v-text-field` with a magnifier, `single-line`, `clearable`, `maxlength="150"`, a placeholder that names what is searched, and the same `aria-label`. Turn the clear event's `null` into `''`: `@update:model-value="search = $event ?? ''"`. A server search waits 300ms.
+- Put other filters in `FilterGroup`. They are 180px columns beside search on desktop and one Filters button with a count on phones. Leave out a filter that has only one choice.
+- When filters leave nothing, show `EmptyFilterChips` with each active filter and one reset button.
+- A list that can grow loads in pages with a **Load more** text button: 50 records for a main list, 20 or 30 for a history. A fixed set, such as the rooms of a hotel, may load in one request with a server limit. Name that limit in the module README.
+- A newer request replaces an older one: keep a local `const signal = controller.signal` in the loader, so an aborted request never changes loading, rows or errors.
+
+### Records and row actions
+
+- Render record lists as `<ul class="list-rows">` with `ListRow` from `src/shared/list-row.vue`: identity in the default slot (with an optional `icon`), status in `#status`, actions in `#actions`. Do not write row grids, padding, separators or narrow-screen row rules in a module.
+- The row's main action is `variant="tonal"` with `class="row-primary-action"` and no `color`. A second labelled action is `variant="text"` with `class="row-secondary-action"`. Everything else goes in the ⋮ `ActionMenu`.
+- Every row action has an `aria-label` that names the record: "More actions — Bath towel".
+- Do not show a menu that has no entries for this person.
+- Archive and restore apply at once with Undo for six seconds and no confirmation (`useOptimisticArchive`). An archived row is dimmed through `archived`.
+
+### Buttons and touch size
+
+- Filled: the primary action of a page or dialog. Tonal: row actions and labelled actions that stand alone in a section. Text: Cancel, secondary heading actions and links to more. Outlined is reserved for `choice-group` toggles.
+- Red (`color="error"`) is only for removing access or data.
+- Icon-only buttons are round `variant="text"` buttons with an `aria-label` and `title`. The active state is the primary icon colour, never a fill. They are 40px on desktop and 36px inside rows.
+- Buttons, icon buttons, fields and selects are at least 44px high on phones and coarse pointers (`--workstel-touch-target`). Fields stay 40px with a mouse.
+- **Proposal:** a text link that is the only way to open something has a 44px touch area. A link inside a sentence, or one that repeats a button in the same row, has at least 24px.
+
+### Dialogs
+
+- Open every dialog with `ModuleDialog` from `src/shared/module-dialog.vue`, with a width from `dialogWidth` in `src/shared/dialog-widths.ts`. On phones it is a centred popup with a 12px gap on every side, sized to its content. Add `fullscreen` only for long forms and for views whose length grows with records.
+- Every form passes `dirty`, `busy` while saving, and closes Cancel through the `close` function of the `#actions` slot, so unsaved input is never lost without a question.
+- Footer order: Cancel as text, then the filled action. A confirmation passes `confirm-label` (plus `destructive` when it removes access or data) and handles `@confirm` instead of writing the footer.
+- Ask for confirmation only when there is no Undo. The title is a question that names the action, and the button repeats the verb instead of "OK" or "Yes".
+
+### Forms
+
+- Every field has a visible label. A placeholder is an example ("Example: Linen room A", "Contoh: Ruang linen A") and never the only label.
+- A field is required unless it is marked. Mark an optional field with a hint that starts with "Optional" ("Opsional"), or fold optional fields behind `OptionalFields` with an "Add …" link. Do not use asterisks.
+- A default that needs no change, such as a preselected department, counts as filled in.
+- The first field of a new record has `autofocus`. Related short fields share a row and stack below 360px.
+- Validate on submit, show the error under its field and move the focus to the first one. A failure of the request appears as a tonal error alert at the top of the form, and the input stays.
+- The save button names the thing: "Save item", "Simpan barang". While saving it shows loading, and the form cannot be sent twice.
+- Native date and time fields follow the browser's language, not the Workstel language. This is accepted.
+
+### Notices, loading, empty and error states
+
+- Show results with `UndoSnackbar` (pass `:undo="null"` when there is nothing to undo): a short past-tense sentence, three seconds, or six with Undo.
+- The first load uses the `ModulePage` skeleton. Show no zero count before the answer arrives.
+- Empty: an icon, one sentence and one tonal action. Nothing found: `mdi-filter-off-outline`, the active filters and reset. Keep the two apart, and tell a read-only person whom to ask.
+- Errors are safe sentences with **Try again**. Never show server text, codes or stacks. Handle denied access, an expired session, no connection and a record changed by someone else.
+
+### Wording
+
+- English is the source and Indonesian matches it key by key. Use sentence case, short sentences and no exclamation marks. Address the reader as "you" and "Anda".
+- Name the same thing the same way everywhere:
+
+| English                       | Indonesian                          | Not                         |
+| ----------------------------- | ----------------------------------- | --------------------------- |
+| Dashboard                     | Dashboard                           | Dasbor                      |
+| Password                      | Password                            | Kata sandi                  |
+| user                          | pengguna                            | user                        |
+| Department, All departments   | Departemen, Semua departemen        |                             |
+| Add, Edit, Save + thing       | Tambah, Ubah, Simpan + benda        | Edit                        |
+| Cancel, Close                 | Batal, Tutup                        |                             |
+| Archive, Archived, Restore    | Arsipkan, Diarsipkan, Pulihkan      |                             |
+| Active                        | Aktif                               |                             |
+| Reset filters                 | Reset filter                        | Atur ulang filter           |
+| More actions                  | Aksi lain                           | Tindakan lain, Aksi lainnya |
+| Load more, Try again          | Muat lagi, Coba lagi                |                             |
+| Needs attention               | Perlu perhatian                     |                             |
+| Notes, History, Today, Other  | Catatan, Riwayat, Hari ini, Lainnya |                             |
+| Copied                        | Disalin                             | Tersalin                    |
+| Example: …                    | Contoh: …                           | Contoh without the colon    |
+| This field is required.       | Kolom ini wajib diisi.              |                             |
+| This value is too long.       | Isian terlalu panjang.              | Nilai terlalu panjang       |
+| Try another search or filter. | Coba pencarian atau filter lain.    |                             |
+| You do not have permission …  | Anda tidak punya izin …             | tidak memiliki izin         |
+
+- Module names: Bin Card, Vehicle Checklist, Sales CRM and Password Vault stay English in Indonesian. The others are Dokumen & SOP, Waktu Siap Kamar, Perawatan AC and Absensi Casual. Always use the name from the module's own locale. Whether to keep this mix is an [open decision](#open-decisions).
+- Never translate or reformat what people entered.
+
+### Dates, numbers and units
+
+- Format with `Intl`, using `id-ID` or `en-GB` and never the bare `id` or `en` (`en` gives the American "Dec 26, 2026, 3:05 PM"). Show the hotel's time zone.
+- Times are 24-hour: 15.05 in Indonesian, 15:05 in English. Dates use the medium style: "26 Des 2026", "26 Dec 2026".
+- Units follow the reader's language and the number ("1 bottle", "6 bottles", "6 botol"). Symbols such as kg stay.
+- Money may be shortened in summaries. Rows and details show it in full.
+
+### Screen sizes and text fit
+
+- Check every page and dialog at 320, 390 and 1280px, in English and Indonesian. The page never scrolls sideways. A dense table may scroll inside a labelled region.
+- Labels, tabs, chips and buttons wrap or fit; they are never cut off. Search placeholders fit at 390px; at 320px they may end in an ellipsis if the first words still say what is searched.
+- Long names from people wrap (`overflow-wrap: anywhere`) instead of pushing the layout.
+
+### Keyboard, focus and motion
+
+- Everything works with a keyboard and shows a visible focus ring. Escape closes a dialog, and focus returns to the control that opened it.
+- Icon buttons, tabs, lists and fields without a visible label have an accessible name in the reader's language.
+- Pages register no keyboard shortcuts of their own; the shell owns them.
+- Respect reduced motion: the state changes without animation.
+
+### What is checked automatically
+
+`npm run styles:check` (part of `npm run build`) rejects literal colours, sizes and other values that have a token, and outlined buttons. In `src/modules`, `src/users`, `src/admin`, `src/profile`, `src/auth` and the listed shared pages it also rejects raw `<v-dialog>`, `<v-menu>`, `<v-snackbar>` and `<v-list>` (list items inside `ActionMenu` are fine) and media queries other than 680, 760 and 359px. A deliberate exception needs a `token-exempt: <reason>` comment on the same line or the line above. A test keeps the text tokens at 4.5:1. `npm run modules:check` compares the English and Indonesian keys.
+
+Touch size, text fit, wording, tab position, optional marks and behaviour are **not** checked automatically. Look at them yourself and record the result in ACCEPTANCE.md.
+
+### Not followed yet
+
+Known on 26 December 2026. Fix an entry with the next change to that page, then remove it here.
+
+- **Links:** the back link on every module page (28px) and the account links in Vault and Sales CRM (17 to 20px) are smaller than the touch size proposed above.
+- **Tabs:** Sales CRM keeps its tabs on their own row on desktop. Sales CRM and Room Turnaround tabs have no `aria-label`.
+- **Heading actions on phones:** in AC Care, Casual Attendance, Sales CRM and Room Turnaround they take extra rows above the list. The Recap tab of Casual Attendance shows three.
+- **Optional marks missing:** storage location and minimum stock (Bin Card); floor and room type (Room Turnaround); contact fields, room nights, arrival and departure (Sales CRM); origin (Casual Attendance); website and notes (Vault).
+- **Wording:** AC Care "Atur ulang filter", "Tindakan lain" and "tidak memiliki izin"; Casual Attendance "Aksi lainnya", "tidak memiliki izin", "Isian ini terlalu panjang" and "Contoh" without a colon; Vault "Edit akun", "Nilai terlalu panjang" and "Tersalin"; the profile text that says "Room Turnaround" in Indonesian.
+- **Dates:** the Vault audit log, the platform audit log and the Vault account detail use the American format in English.
+- **Shared header:** the account button is partly or fully outside the screen from 681 to about 720px and from 1051 to about 1140px, measured with the demo hotel name. A longer hotel name widens the second range.
+- **Placeholders:** Vuetify draws them at 38% opacity, about 2.3:1 on the field background. This affects search prompts and examples on every page; fix it once in the shared styles.
+- **Notices on the smallest phones:** the snackbar has a minimum width of 344px, so at 320px it is cut by about 12px on each side. Undo stays usable; fix it once in `UndoSnackbar`.
+- **Paging:** Users (500), AC Care units (1000) and the Casual Attendance day and recap (500) load in one request.
+
+### Open decisions
+
+The owner decides these. Until then, do not change existing pages for them.
+
+1. **Text links:** a 44px touch area for a link that is the only way to open something, and 24px for other links.
+2. **Heading actions on phones:** at most two secondary actions, the rest in one menu.
+3. **Module names in Indonesian:** keep the present mix, or translate all of them.
 
 ## Language and code
 
