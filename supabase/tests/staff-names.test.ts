@@ -17,6 +17,7 @@ const users = {
   long: '66666666-6666-4666-8666-666666666666',
   unnamed: '77777777-7777-4777-8777-777777777777',
 };
+const lateUser = '88888888-8888-4888-8888-888888888888';
 
 test('new accounts are named at sign-up and Sales CRM shows the logger by name', async (t) => {
   const db = new PGlite();
@@ -87,6 +88,19 @@ test('new accounts are named at sign-up and Sales CRM shows the logger by name',
         (await db.query('select 1 from auth.users')).rows.length,
         Object.keys(users).length,
       );
+    });
+
+    await t.test('a failure while naming never blocks sign-up', async () => {
+      await db.exec(
+        "create function workstel_private.simulate_profile_failure() returns trigger language plpgsql as $$begin raise exception 'Profiles unavailable';end$$;create trigger test_fail_profile before insert or update on workstel_private.user_profiles for each row execute function workstel_private.simulate_profile_failure();",
+      );
+      await addUser(lateUser, 'late@example.com', { provider: 'google' }, { name: 'Late Name' });
+      assert.equal(
+        (await db.query('select 1 from auth.users where id=$1', [lateUser])).rows.length,
+        1,
+      );
+      assert.equal(await nameOf(lateUser), null);
+      await db.exec('drop trigger test_fail_profile on workstel_private.user_profiles');
     });
 
     await t.test('clients cannot call the naming functions', async () => {
