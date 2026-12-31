@@ -698,10 +698,12 @@ test('every table and server function follows the access and audit rules', async
           'update workstel_private.staff_access set can_write=$2,can_archive=false where user_id=$1',
           [users.deputy, canWrite],
         );
-        const before = JSON.stringify(await storedData());
         const changed: string[] = [];
-        for (const { name, args, action } of guarded) {
+        for (const { name, args, action, first } of guarded) {
           await db.exec('reset role;savepoint before_call');
+          await as(users.manager);
+          if (first) assert.equal((await rpc(name, first)).error, undefined, name);
+          const before = JSON.stringify(await storedData());
           await as(users.deputy);
           await rpc(name, args);
           if (JSON.stringify(await storedData()) !== before)
@@ -792,100 +794,139 @@ test('every table and server function follows the access and audit rules', async
       assert.ok(events.every((event) => String(event.action).startsWith('platform.')));
     });
 
-    await t.test('SEC-18: a password opens only for active staff of its hotel', async () => {
-      const now = Math.floor(Date.now() / 1000);
-      const secret = async (name: string, args: unknown[]) => {
-        await db.exec('reset role;set role service_role');
-        return rpc(name, args);
-      };
-      const access = async (user: string) => {
-        const { error } = await secret('vault_secret_prepare', [
-          user,
+    await t.test(
+      'SEC-18: a password opens only for active staff, and only its owner saves it',
+      async () => {
+        const now = Math.floor(Date.now() / 1000);
+        const secret = async (name: string, args: unknown[]) => {
+          await db.exec('reset role;set role service_role');
+          return rpc(name, args);
+        };
+        const access = async (user: string) => {
+          const { error } = await secret('vault_secret_prepare', [
+            user,
+            ids.vaultAccount,
+            'reveal',
+            now,
+          ]);
+          const release = await secret('vault_secret_finish_reveal', [
+            user,
+            ids.vaultAccount,
+            2,
+            1,
+            now,
+          ]);
+          assert.equal(release.error, error, 'both steps of a reveal agree');
+          return error ?? 'open';
+        };
+        /** Both steps of saving a password; what they store is undone. */
+        const save = async (user: string, authTime = now) => {
+          await db.exec('reset role;savepoint before_save');
+          const { error } = await secret('vault_secret_prepare', [
+            user,
+            ids.vaultAccount,
+            'write',
+            authTime,
+          ]);
+          await db.exec('reset role');
+          const count = await auditCount();
+          const commit = await secret('vault_secret_commit', [
+            user,
+            ids.vaultAccount,
+            2,
+            1,
+            crypto.randomUUID(),
+            'workstel:aesgcm:v1:k1:YWJj',
+            authTime,
+          ]);
+          assert.equal(commit.error, error, 'both steps of a save agree');
+          await db.exec('reset role');
+          const events = await auditSince(count);
+          await db.exec('rollback to before_save');
+          if (error !== 'REAUTH_REQUIRED')
+            assert.deepEqual(
+              events.map((event) => [event.action, event.outcome, event.actor_id]),
+              [['vault.secret.write', error ? 'denied' : 'success', user]],
+            );
+          return error ?? 'saved';
+        };
+        const staff = (change: string, user: string) =>
+          db.query('update workstel_private.staff_access set ' + change + ' where user_id=$1', [
+            user,
+          ]);
+
+        await db.exec('reset role;begin');
+        const stored = await secret('vault_secret_commit', [
+          users.manager,
           ids.vaultAccount,
-          'reveal',
-          now,
-        ]);
-        const release = await secret('vault_secret_finish_reveal', [
-          user,
-          ids.vaultAccount,
-          2,
           1,
+          0,
+          crypto.randomUUID(),
+          'workstel:aesgcm:v1:k1:YWJj',
           now,
         ]);
-        assert.equal(release.error, error, 'both steps of a reveal agree');
-        return error ?? 'open';
-      };
-      const staff = (change: string, user: string) =>
-        db.query('update workstel_private.staff_access set ' + change + ' where user_id=$1', [
-          user,
-        ]);
+        assert.equal(stored.error, undefined);
+        await db.exec('reset role');
+        // Shared with the deputy by name, and with the whole department of the colleague. A share
+        // with someone at another hotel cannot be made; it stands for staff who moved there.
+        await db.query(
+          'insert into workstel_private.vault_shares(account_id,recipient_id,granted_by) values ($1,$2,$4),($1,$3,$4)',
+          [ids.vaultAccount, users.deputy, users.outsider, users.manager],
+        );
+        await db.query(
+          'insert into workstel_private.vault_department_shares(account_id,department_id,granted_by) values ($1,$2,$3)',
+          [ids.vaultAccount, otherDepartment, users.manager],
+        );
+        assert.equal(await access(users.manager), 'open');
+        assert.equal(await access(users.deputy), 'open');
+        assert.equal(await access(users.colleague), 'open');
+        assert.equal(await access(users.outsider), 'ACCESS_DENIED');
+        assert.equal(await access(users.suspended), 'ACCESS_DENIED');
 
-      await db.exec('reset role;begin');
-      const stored = await secret('vault_secret_commit', [
-        users.manager,
-        ids.vaultAccount,
-        1,
-        0,
-        crypto.randomUUID(),
-        'workstel:aesgcm:v1:k1:YWJj',
-        now,
-      ]);
-      assert.equal(stored.error, undefined);
-      await db.exec('reset role');
-      // Shared with the deputy by name, and with the whole department of the colleague. A share
-      // with someone at another hotel cannot be made; it stands for staff who moved there.
-      await db.query(
-        'insert into workstel_private.vault_shares(account_id,recipient_id,granted_by) values ($1,$2,$4),($1,$3,$4)',
-        [ids.vaultAccount, users.deputy, users.outsider, users.manager],
-      );
-      await db.query(
-        'insert into workstel_private.vault_department_shares(account_id,department_id,granted_by) values ($1,$2,$3)',
-        [ids.vaultAccount, otherDepartment, users.manager],
-      );
-      assert.equal(await access(users.manager), 'open');
-      assert.equal(await access(users.deputy), 'open');
-      assert.equal(await access(users.colleague), 'open');
-      assert.equal(await access(users.outsider), 'ACCESS_DENIED');
-      assert.equal(await access(users.suspended), 'ACCESS_DENIED');
-
-      for (const user of [users.manager, users.deputy, users.colleague])
-        for (const change of ['enabled=false', 'can_read=false']) {
+        assert.equal(await save(users.manager), 'saved');
+        assert.equal(await save(users.manager, now - 3600), 'REAUTH_REQUIRED');
+        for (const user of [users.deputy, users.colleague, users.outsider, users.suspended])
+          assert.equal(await save(user), 'ACCESS_DENIED');
+        for (const change of ['enabled=false', 'can_write=false']) {
           await db.exec('reset role;savepoint before_change');
-          await staff(change, user);
-          assert.equal(await access(user), 'ACCESS_DENIED', change);
+          await staff(change, users.manager);
+          assert.equal(await save(users.manager), 'ACCESS_DENIED', change);
           await db.exec('reset role;rollback to before_change');
         }
-      // A share with a department ends with the membership of that department.
-      await db.query(
-        'insert into workstel_private.staff_access(user_id,hotel_id,department_id,can_read) values ($1,$2,$3,true)',
-        [users.colleague, hotel, department],
-      );
-      assert.equal(await access(users.colleague), 'open');
-      await db.exec('reset role');
-      await db.query(
-        'update workstel_private.staff_access set enabled=false where user_id=$1 and department_id=$2',
-        [users.colleague, otherDepartment],
-      );
-      assert.equal(await access(users.colleague), 'ACCESS_DENIED');
-      await db.exec('reset role');
-      // An owner who moved to another hotel keeps nothing here, not even the right to write.
-      await db.query('delete from workstel_private.module_access where user_id=$1', [
-        users.manager,
-      ]);
-      await db.query(
-        'update workstel_private.staff_access set hotel_id=$2,department_id=$3 where user_id=$1',
-        [users.manager, otherHotel, foreignDepartment],
-      );
-      assert.equal(await access(users.manager), 'ACCESS_DENIED');
-      const write = await secret('vault_secret_prepare', [
-        users.manager,
-        ids.vaultAccount,
-        'write',
-        now,
-      ]);
-      assert.equal(write.error, 'ACCESS_DENIED');
-      await db.exec('rollback');
-    });
+
+        for (const user of [users.manager, users.deputy, users.colleague])
+          for (const change of ['enabled=false', 'can_read=false']) {
+            await db.exec('reset role;savepoint before_change');
+            await staff(change, user);
+            assert.equal(await access(user), 'ACCESS_DENIED', change);
+            await db.exec('reset role;rollback to before_change');
+          }
+        // A share with a department ends with the membership of that department.
+        await db.query(
+          'insert into workstel_private.staff_access(user_id,hotel_id,department_id,can_read) values ($1,$2,$3,true)',
+          [users.colleague, hotel, department],
+        );
+        assert.equal(await access(users.colleague), 'open');
+        await db.exec('reset role');
+        await db.query(
+          'update workstel_private.staff_access set enabled=false where user_id=$1 and department_id=$2',
+          [users.colleague, otherDepartment],
+        );
+        assert.equal(await access(users.colleague), 'ACCESS_DENIED');
+        await db.exec('reset role');
+        // An owner who moved to another hotel keeps nothing here, not even the right to write.
+        await db.query('delete from workstel_private.module_access where user_id=$1', [
+          users.manager,
+        ]);
+        await db.query(
+          'update workstel_private.staff_access set hotel_id=$2,department_id=$3 where user_id=$1',
+          [users.manager, otherHotel, foreignDepartment],
+        );
+        assert.equal(await access(users.manager), 'ACCESS_DENIED');
+        assert.equal(await save(users.manager), 'ACCESS_DENIED');
+        await db.exec('rollback');
+      },
+    );
 
     await t.test('SEC-19: audit permission and the developer role open no account', async () => {
       await db.exec('reset role;begin');

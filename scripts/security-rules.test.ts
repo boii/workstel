@@ -90,7 +90,7 @@ test('SEC-06: only the listed preferences are remembered in the browser', () => 
     .filter((path) => path !== 'src/core/use-persisted-ref.ts')
     .flatMap((path) =>
       // A key that is not a plain text shows up as 'unknown' and fails the comparison.
-      [...read(path).matchAll(/\busePersistedRef\s*(?:<[^()]*>)?\(\s*(?:'([^']*)')?/g)].map(
+      [...read(path).matchAll(/\busePersistedRef\s*(?:<[\s\S]*?>\s*)?\(\s*(?:'([^']*)')?/g)].map(
         (match) => path + ': ' + (match[1] ?? 'unknown'),
       ),
     );
