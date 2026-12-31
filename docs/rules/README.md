@@ -2,7 +2,7 @@
 
 The current rules, one topic per file.
 
-Scope: creating a module, manifest, data and API (MOD-01 to MOD-09, MOD-14 to MOD-23) are mandatory for all **new** modules; do not rework an existing module for them unless that is requested. All other rules apply everywhere.
+Scope: creating a module, manifest, data and API (MOD-01 to MOD-09, MOD-14 to MOD-23, MOD-29 to MOD-31) are mandatory for all **new** modules; do not rework an existing module for them unless that is requested. All other rules apply everywhere.
 
 | File                           | IDs | Covers                                                          |
 | ------------------------------ | --- | --------------------------------------------------------------- |

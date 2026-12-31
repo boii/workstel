@@ -1,6 +1,6 @@
 # Approved policies
 
-Original text of the owner's decisions, in force in full. [security.md](../rules/security.md) summarizes them; this text wins if the two differ.
+Original text of the owner's decisions, in force in full. [security.md](../rules/security.md) and [modules.md](../rules/modules.md) summarize them; this text wins if the two differ.
 
 ## API and audit policy — 1 November 2026
 
@@ -30,3 +30,13 @@ Owners may transfer an account to a colleague who can edit in the account's depa
 Rule: SEC-21.
 
 Migration `202611090002_staff_names`. A new account starts with a display name. A trigger on `auth.users` copies `full_name` (or `name`) from the sign-up metadata into the new profile, for Google sign-ups and for developer-created accounts (the `workstel-users` function sends the required Add user name as `user_metadata.full_name`). Names are trimmed, limited to 80 characters and dropped when they contain control characters; a failure never blocks sign-up. Existing profiles are not changed, and staff can edit the name in Settings → Profile.
+
+## Module API and record types follow the code — 31 December 2026
+
+Rules: MOD-29, MOD-30, MOD-31.
+
+The owner decided that three written rules that the code does not follow change to what the code does. Reason: the modules in use already work this way, and rebuilding modules in use would bring staff no benefit. No module changes for this. Before this, no module used D-04 or D-05 as written, and only Password Vault and the module template followed D-06.
+
+- **D-04 API address.** Replaces "API prefix: /api/v1/modules/<module-id>." Modules call named Supabase functions through `moduleRpc`. Password Vault uses its own `vaultRpc`, and the `workstel-vault` server function for secrets.
+- **D-05 Error shape.** Replaces "Responses use {data, meta, error}" and "Errors contain code, messageKey, fieldErrors and correlationId." Module functions return `{data, meta}` or `{error: 'CODE'}`; the `workstel-vault` server function returns `{error: {code, reference}}`. Never exposing stacks or secrets (SEC-08) stays, and so do correlation IDs in audit events (SEC-10).
+- **D-06 Base record type.** Replaces "Domain records extend BaseRecord." The type is optional.

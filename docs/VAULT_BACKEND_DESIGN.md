@@ -26,6 +26,8 @@ Record key IDs in ciphertext, retain old keys for old rows/backups, and back up 
 
 ## API contract
 
+The addresses below are the original design. The implementation uses `vault_*` database functions and the `workstel-vault` server function instead (see [approved policies](decisions/approved.md#module-api-and-record-types-follow-the-code--31-december-2026), D-04). The security requirements stay in force.
+
 All routes require a server session, CSRF protection where cookie authentication is used, hotel/department scope checks, allowlisted inputs and runtime validation.
 
 - GET /api/v1/modules/vault/accounts: paginated metadata; vault:read.

@@ -2,15 +2,15 @@
 
 This page moved. The rules are now numbered, one topic per file, in [docs/rules](rules/README.md). The page stays because applied migrations, release records and code comments refer to it. Do not add rules here.
 
-| Old section                                                              | Now in                                                                           |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Create a module, Required files, Manifest and integration                | [modules.md](rules/modules.md)                                                   |
-| Shared data and API                                                      | [modules.md](rules/modules.md), [open decisions](decisions/open.md) D-04 to D-06 |
-| Security and audit                                                       | [security.md](rules/security.md)                                                 |
-| Language and code                                                        | [wording.md](rules/wording.md), [delivery.md](rules/delivery.md)                 |
-| Automated gates and review                                               | [delivery.md](rules/delivery.md)                                                 |
-| Module availability                                                      | [modules.md](rules/modules.md)                                                   |
-| Approved API and audit policy, Private-by-default Vault, Vault ownership | [approved policies](decisions/approved.md)                                       |
+| Old section                                                              | Now in                                                                                  |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Create a module, Required files, Manifest and integration                | [modules.md](rules/modules.md)                                                          |
+| Shared data and API                                                      | [modules.md](rules/modules.md), [approved policies](decisions/approved.md) D-04 to D-06 |
+| Security and audit                                                       | [security.md](rules/security.md)                                                        |
+| Language and code                                                        | [wording.md](rules/wording.md), [delivery.md](rules/delivery.md)                        |
+| Automated gates and review                                               | [delivery.md](rules/delivery.md)                                                        |
+| Module availability                                                      | [modules.md](rules/modules.md)                                                          |
+| Approved API and audit policy, Private-by-default Vault, Vault ownership | [approved policies](decisions/approved.md)                                              |
 
 ## Module isolation
 

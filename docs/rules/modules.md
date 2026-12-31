@@ -2,7 +2,7 @@
 
 How to read these rules: [README.md](README.md). Page addresses: [ROUTING.md](../ROUTING.md).
 
-MOD-01 to MOD-09 and MOD-14 to MOD-23 are mandatory for new modules. Isolation (MOD-10 to MOD-13) and availability (MOD-24 to MOD-28) apply to every module.
+MOD-01 to MOD-09, MOD-14 to MOD-23 and MOD-29 to MOD-31 are mandatory for new modules. Isolation (MOD-10 to MOD-13) and availability (MOD-24 to MOD-28) apply to every module.
 
 ## Create a module
 
@@ -32,6 +32,7 @@ MOD-01 to MOD-09 and MOD-14 to MOD-23 are mandatory for new modules. Isolation (
 - **MOD-15 · MUST** — Share the canonical user, hotel, department, location and asset IDs; never duplicate master data. `[manual]`
 - **MOD-16 · MUST** — Define the allowed status transitions, units and version behaviour of each record. `[manual]`
 - **MOD-17 · MUST** — Store money as integer minor units with an explicit currency. `[manual]`
+- **MOD-31 · MUST** — Define the module's record types in `types.ts`. Extending `BaseRecord` from `src/core/module.ts` is optional; MOD-14 applies either way. `[manual]`
 
 ## API
 
@@ -39,8 +40,10 @@ MOD-01 to MOD-09 and MOD-14 to MOD-23 are mandatory for new modules. Isolation (
 - **MOD-19 · MUST** — Return lists with bounded paging and allowlisted filters and sorts. `[manual]`
 - **MOD-20 · MUST** — Validate requests and responses at runtime on the server; TypeScript types alone are not enough. `[manual]`
 - **MOD-21 · MUST** — Use idempotency keys for critical writes and version checks for conflicting updates. `[manual]`
+- **MOD-29 · MUST** — Offer a module's API as named Supabase functions, such as `sales_activities_list`, called as MOD-18 says. Do not add `/api/v1/...` addresses. `[manual]`
+- **MOD-30 · MUST** — Answer with `{data, meta}` on success (`meta` when there is something to add, such as `nextCursor`) or `{error: 'CODE'}` on failure, with an English code such as `ACCESS_DENIED`. The calling module turns the code into a translated message. Except: the `workstel-vault` server function answers `{error: {code, reference}}`. `[manual]`
 
-Address, error shape and base record type: see [open decisions](../decisions/open.md) D-04 to D-06 before designing a new API.
+Why: [approved policies](../decisions/approved.md#module-api-and-record-types-follow-the-code--31-december-2026) D-04 to D-06.
 
 ## Events between modules
 
