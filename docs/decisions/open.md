@@ -20,14 +20,14 @@ The owner decides these. A proposal is not a rule: do not change existing pages 
 ## D-04 API address
 
 - **Written rule:** "API prefix: /api/v1/modules/<module-id>."
-- **What the code does:** no module uses that address. Every module calls named Supabase functions through `moduleRpc`, such as `sales_activities_list`.
+- **What the code does:** no module uses that address. Modules call named Supabase functions, such as `sales_activities_list`, through `moduleRpc`. Password Vault uses its own `vaultRpc`, and the `workstel-vault` server function for secrets.
 - **Until then:** follow the existing modules (MOD-18).
 - **Recommendation:** adopt what the code does and drop the prefix.
 
 ## D-05 Error shape
 
 - **Written rule:** "Responses use {data, meta, error}" and "Errors contain code, messageKey, fieldErrors and correlationId."
-- **What the code does:** module functions return `{data, meta}`, or `{error: 'CODE'}` with a code such as `ACCESS_DENIED`. The calling module turns the code into a translated message. `messageKey` and `fieldErrors` exist nowhere.
+- **What the code does:** module functions return `{data, meta}`, or `{error: 'CODE'}` with a code such as `ACCESS_DENIED`. The calling module turns the code into a translated message. The `workstel-vault` server function returns `{error: {code, reference}}`. `messageKey` and `fieldErrors` exist nowhere.
 - **Until then:** follow the existing modules. SEC-08 still applies.
 - **Recommendation:** adopt what the code does.
 

@@ -2,6 +2,8 @@
 
 How to read these rules: [README.md](README.md). Page addresses: [ROUTING.md](../ROUTING.md).
 
+MOD-01 to MOD-09 and MOD-14 to MOD-23 are mandatory for new modules. Isolation (MOD-10 to MOD-13) and availability (MOD-24 to MOD-28) apply to every module.
+
 ## Create a module
 
 - **MOD-01 · MUST** — Create a module with `npm run module:new -- <module-id> "<English title>"`, never by hand and never in production. It copies `src/modules/_template` and registers the manifest; the dashboard card stays Coming soon until MOD-24. `[manual]`
@@ -11,11 +13,11 @@ How to read these rules: [README.md](README.md). Page addresses: [ROUTING.md](..
 
 ## Manifest
 
-- **MOD-05 · MUST** — Use a unique, permanent kebab-case ID and a semver version. `[auto: modules:check]`
+- **MOD-05 · MUST** — Use a unique, permanent kebab-case ID and a semver version. `[auto: modules:check, except that the ID is permanent]`
 - **MOD-06 · MUST** — Use an MDI icon, an approved category (`Operations`, `Commercial`, `Administration`) and a theme colour (`mint`, `blue`, `peach`, `yellow`). `[auto: npm run build]`
 - **MOD-07 · MUST** — Write the manifest title and description in English and display them through translation keys. `[manual]`
 - **MOD-08 · MUST** — Name permissions `module-id:action`, and give every mutation a specific permission. `[auto: modules:check, for the name]`
-- **MOD-09 · MUST** — Name events `module-id.action.vN`, published only by the owning module. Every subscription needs a registered publisher, and an external event needs an explicit adapter contract. `[auto: modules:check, for names and publishers]`
+- **MOD-09 · MUST** — Name events `module-id.action.vN`, published only by the owning module. Declare every subscription; it needs a registered publisher, and an external event needs an explicit adapter contract. `[auto: modules:check, for names and publishers]`
 
 ## Isolation
 
@@ -33,7 +35,7 @@ How to read these rules: [README.md](README.md). Page addresses: [ROUTING.md](..
 
 ## API
 
-- **MOD-18 · MUST** — Reach the database only through the module's `api.ts` contract and the shared authenticated client (`moduleRpc` in `src/core/module-rpc.ts`), never by direct table access from the browser. Support cancellation, an expired session and safe errors. `[manual]`
+- **MOD-18 · MUST** — Reach the database only through the module's `api.ts` contract and the shared authenticated client (`moduleRpc` in `src/core/module-rpc.ts`), never by direct table access from the browser. Support cancellation, an expired session and safe errors. Except: Password Vault keeps its own client (`vaultRpc` in `live-api.ts`) and calls the `workstel-vault` server function for secrets (`secret-api.ts`). `[manual]`
 - **MOD-19 · MUST** — Return lists with bounded paging and allowlisted filters and sorts. `[manual]`
 - **MOD-20 · MUST** — Validate requests and responses at runtime on the server; TypeScript types alone are not enough. `[manual]`
 - **MOD-21 · MUST** — Use idempotency keys for critical writes and version checks for conflicting updates. `[manual]`

@@ -9,11 +9,12 @@ How to read these rules: [README.md](README.md). Details: [SESSION_AUTH.md](../S
 - **SEC-03 · MUST** — Take the actor, hotel and department scope from the authenticated session. Never trust an actor or a scope sent by the browser, and never invent IDs to make a write work. `[manual]`
 - **SEC-04 · MUST** — Make frontend permission states mirror what the server allows. `[manual]`
 - **SEC-05 · MUST** — Keep operational APIs internal and authenticated; no public or anonymous one. An external integration needs a defined business need and its own service identity with separate scope. `[manual]`
+- **SEC-21 · MUST** — Give a new account a display name from its sign-up data as the [approved rule](../decisions/approved.md#new-accounts-start-with-a-display-name--9-november-2026) describes: trimmed, at most 80 characters, dropped when it holds control characters, and never blocking sign-up. Do not change existing profiles. `[auto: npm test, for the name itself]`
 
 ## Secrets and private data
 
 - **SEC-06 · MUST** — Keep credentials, secrets and sensitive operational data out of source, commits, browser storage, URLs, logs, analytics and events. `[manual]`
-- **SEC-07 · MUST** — Put only public `VITE_*` values in the frontend build; never a service-role, database or Vault key. `[auto: build:production rejects known secret key formats]`
+- **SEC-07 · MUST** — Put only public `VITE_*` values in the frontend build; never a service-role, database or Vault key. `[auto: build:production, for the Supabase key only]`
 - **SEC-08 · MUST** — Return safe errors. Never expose stack traces, server text or secrets. `[manual]`
 
 ## Audit
@@ -24,8 +25,8 @@ How to read these rules: [README.md](README.md). Details: [SESSION_AUTH.md](../S
 - **SEC-12 · MUST** — Refuse to release a secret when the audit cannot be stored. Other security-critical changes record their audit in the same transaction, or in a durable outbox, before reporting success. `[manual]`
 - **SEC-13 · MUST** — Define retention, backup and monitoring of audit records before production use. `[manual]`
 - **SEC-14 · MUST** — Filter a module's audit API to its own namespace on the server, before ordering and paging. A frontend filter is not a boundary. Record audit-reader access in the owning module's namespace. `[manual]`
-- **SEC-15 · MUST** — Never let module audit permission expose platform events or another module's events. Session, staff-access and bootstrap events stay platform-owned; do not reclassify existing history. A shared audit table is allowed only behind scoped server APIs, and no audit aggregation across modules is authorized. `[manual]`
-- **SEC-16 · MUST** — Read platform events only through `workstel_admin_list_audit(p_limit)`: platform developers only, `platform.*` only, 1–100 rows, with its own access recorded as `platform.audit.read`. `src/admin` uses no other reader. `[manual]`
+- **SEC-15 · MUST** — Never let module audit permission expose platform events or another module's events. Session, staff-access and bootstrap events stay platform-owned; preserve existing audit history and do not reclassify it. A shared audit table is allowed only behind scoped server APIs, and no audit aggregation across modules is authorized by default. `[manual]`
+- **SEC-16 · MUST** — Read platform events only through `workstel_admin_list_audit(p_limit)`: platform developers only, `platform.*` only, filtered on the server before ordering and the limit (1–100), with its own access recorded as `platform.audit.read` (success or denied). It never returns Vault or other module events, and module audit permission does not grant it. `src/admin` uses no other reader. `[manual]`
 
 ## Password Vault
 

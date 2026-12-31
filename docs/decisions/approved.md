@@ -1,6 +1,6 @@
 # Approved policies
 
-Original text of the owner's decisions. The rules that follow from them are in [security.md](../rules/security.md).
+Original text of the owner's decisions, in force in full. [security.md](../rules/security.md) summarizes them; this text wins if the two differ.
 
 ## API and audit policy — 1 November 2026
 
@@ -26,5 +26,7 @@ Rule: SEC-20.
 Owners may transfer an account to a colleague who can edit in the account's department, optionally keeping read-only access, and may share it read-only with whole departments at the same hotel (every enabled reader of that department can view and reveal it). Platform developers may list and transfer the accounts a user owns for offboarding; this does not give developers read access, and accounts the new owner cannot edit are reported and left in place. All transfers and department shares are audited as `vault.ownership.*` and `vault.share.department.*`. The encryption context keeps the owner recorded when the account was created (`secret_owner_id`), so transfers never re-encrypt or lose passwords.
 
 ## New accounts start with a display name — 9 November 2026
+
+Rule: SEC-21.
 
 Migration `202611090002_staff_names`. A new account starts with a display name. A trigger on `auth.users` copies `full_name` (or `name`) from the sign-up metadata into the new profile, for Google sign-ups and for developer-created accounts (the `workstel-users` function sends the required Add user name as `user_metadata.full_name`). Names are trimmed, limited to 80 characters and dropped when they contain control characters; a failure never blocks sign-up. Existing profiles are not changed, and staff can edit the name in Settings → Profile.

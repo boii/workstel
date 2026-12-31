@@ -1,6 +1,8 @@
 # Workstel rules
 
-The current rules, one topic per file. Everything here is in force.
+The current rules, one topic per file.
+
+Scope: creating a module, manifest, data and API (MOD-01 to MOD-09, MOD-14 to MOD-23) are mandatory for all **new** modules; do not rework an existing module for them unless that is requested. All other rules apply everywhere.
 
 | File                           | IDs | Covers                                                          |
 | ------------------------------ | --- | --------------------------------------------------------------- |
@@ -11,7 +13,9 @@ The current rules, one topic per file. Everything here is in force.
 | [wording.md](wording.md)       | TXT | Language, fixed terms, dates, numbers                           |
 | [delivery.md](delivery.md)     | REL | Code style, checks, commits, review, release                    |
 
-Not rules: [decisions](../decisions/README.md) (why, and what is still open), [known issues](../known-issues.md) (pages that do not follow a rule yet) and [DESIGN_REFERENCE.md](../DESIGN_REFERENCE.md) (measurements and history).
+The owner's [approved policies](../decisions/approved.md) and [contracts](../decisions/contracts.md) stay in force in full; a rule here only summarizes them, and the original text wins.
+
+Not rules: [open decisions](../decisions/open.md), [known issues](../known-issues.md) (pages that do not follow a rule yet) and [DESIGN_REFERENCE.md](../DESIGN_REFERENCE.md) (measurements and history).
 
 ## How to read a rule
 

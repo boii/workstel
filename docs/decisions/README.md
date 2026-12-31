@@ -1,6 +1,6 @@
 # Decisions
 
-Why the [rules](../rules/README.md) are what they are, and what is still open. A decision explains; the rule that follows from it is in `docs/rules`.
+Why the [rules](../rules/README.md) are what they are, and what is still open. Approved policies and contracts are in force in full; the rules in `docs/rules` summarize them.
 
 | File                         | Holds                                                               |
 | ---------------------------- | ------------------------------------------------------------------- |

@@ -4,7 +4,7 @@ How to read these rules: [README.md](README.md). They cover every module, Users,
 
 ## Foundations
 
-- **UI-01 · MUST** — Keep Vue, TypeScript, Vite and Vuetify with the global theme: Quicksand for the UI, Noto Sans in tables, MDI icons, 6px corners, white cards on #F2F5F8. Discuss a large change to navigation or visual language with the owner first. `[manual]`
+- **UI-01 · MUST** — Preserve the approved desktop and mobile visual baseline. Keep Vue, TypeScript, Vite and Vuetify with the global theme: Quicksand for the UI, Noto Sans in tables, MDI icons, 6px corners, white cards on #F2F5F8. Discuss a large change to navigation or visual language with the owner first. `[manual]`
 - **UI-02 · MUST** — Add no sidebar, marketing banner, decorative animation, duplicate header or fabricated metric. `[manual]`
 - **UI-03 · MUST** — Use the shared thin header on desktop. On phones use one column, with the navigation under the top header row. `[manual]`
 - **UI-04 · MUST** — Write styles with the `:root` tokens in `src/styles.css`, not as literals. `[auto: styles:check, for most values]`

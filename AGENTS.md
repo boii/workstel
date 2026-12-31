@@ -34,6 +34,6 @@ Hotel operations workspace: Vue 3, TypeScript, Vite and Vuetify on Cloudflare Pa
 
 ## When rules collide
 
-The files in `docs/rules` win over every other document. If a rule contradicts the code, or two rules contradict each other, do not pick one silently: check [open decisions](docs/decisions/open.md), follow the interim instruction there, or ask the owner.
+The UI rules win over [DESIGN_REFERENCE.md](docs/DESIGN_REFERENCE.md). The owner's original text in [approved.md](docs/decisions/approved.md) and [contracts.md](docs/decisions/contracts.md) wins over a rule that summarizes it; ask the owner when the two really conflict. If a rule contradicts the code, or two rules contradict each other, do not pick one silently: check [open decisions](docs/decisions/open.md), follow the interim instruction there, or ask the owner.
 
 Work in this repository also follows [the project skill](.agents/skills/workstel-development/SKILL.md). Keep the change within the requested scope; do not turn the repository into a monorepo unless that is requested.

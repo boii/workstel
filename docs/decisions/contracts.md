@@ -1,6 +1,6 @@
 # Approved cross-module contracts
 
-The only approved access to another module's data or to profile fields (MOD-11, MOD-12). No contract here means no access. Each new contract needs the owner's approval and the same six points.
+The only approved access to another module's data or to profile fields (MOD-11, MOD-12). These contracts are in force in full. No contract here means no access. Each new contract needs the owner's approval and the same six points.
 
 ## Profile display names in Room Turnaround — 7 November 2026
 
