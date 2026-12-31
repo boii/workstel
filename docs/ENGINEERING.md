@@ -17,17 +17,13 @@ Use focused Vue/TypeScript, accessibility, debugging or code-review skills only 
 AGENTS.md contains always-applicable instructions; SKILL.md provides a task-specific workflow. Automated checks enforce mechanical rules.
 Do not treat a skill as a substitute for runtime validation, authorization tests or manual visual inspection.
 
-## Scope and milestones
+## Architecture
 
-This repository currently contains the approved prototype and reusable module scaffold.
-Next milestones should be implemented separately: shared shell/pages, routing, SSO/session integration, server authorization, then one complete operational module.
-Do not invent PMS/POS/EMS integrations. The backend is self-hosted Supabase on the hotel server, the frontend is hosted on Cloudflare Pages, and SSO is Google sign-in through Supabase Auth (see SESSION_AUTH.md).
+The backend is self-hosted Supabase on the hotel server, the frontend is hosted on Cloudflare Pages, and SSO is Google sign-in through Supabase Auth (see SESSION_AUTH.md). If a monorepo is ever requested, the destinations are apps/web/src/modules, apps/api/src/modules, packages/contracts and packages/ui.
 
 ## Review
 
-Keep commits focused and use conventional commit messages. Work on a feature branch and push without rewriting remote history.
-Review staged changes for credentials, production data and build output before committing.
-CI uses the same npm run check command as local development.
+Commits, branches, review and release follow [delivery.md](rules/delivery.md). CI uses the same npm run check command as local development.
 
 ## Dependency review
 

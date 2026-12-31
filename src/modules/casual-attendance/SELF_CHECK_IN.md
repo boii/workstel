@@ -44,7 +44,7 @@ Before this feature, a Google sign-up had no access until a platform developer g
 - One account links to at most one person, and one person to at most one account.
 - Wrong or expired codes return the same `CODE_INVALID` error, so the response does not reveal which codes exist. After 5 failed attempts in 15 minutes the account gets `TOO_MANY_ATTEMPTS` until the window passes.
 - A manager can **Unlink** at any time, for example when the worker changes phone or Google account. Archiving the person or passing their end date makes the link inactive without deleting it.
-- The People list shows Linked / Not linked. It does not show the worker's email or Google name; that would need an approved profile contract under `docs/MODULE_STANDARD.md`.
+- The People list shows Linked / Not linked. It does not show the worker's email or Google name; that would need an approved profile contract under `docs/decisions/contracts.md`.
 - Linking does not translate or change the person's name. Records keep showing the name the manager entered.
 
 ## Department settings
@@ -108,7 +108,7 @@ Every self action stores what applied: the settings version, which checks were o
 
 ## Screens
 
-All screens use the existing shared pieces and tokens listed in `docs/MODULE_STANDARD.md`: `ModulePage`, `ListRow`, `list-row-chip`, `ActionMenu`, `ModuleDialog`, `UndoSnackbar`, `usePhone()` and the `--workstel-*` tokens. No new visual pattern is introduced.
+All screens use the existing shared pieces and tokens listed in `docs/rules`: `ModulePage`, `ListRow`, `list-row-chip`, `ActionMenu`, `ModuleDialog`, `UndoSnackbar`, `usePhone()` and the `--workstel-*` tokens. No new visual pattern is introduced.
 
 ### Signed-in worker without workspace access
 

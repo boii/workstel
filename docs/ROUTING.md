@@ -34,7 +34,7 @@ tasks remain unavailable, including when accessed directly by URL.
 
 1. Use the existing module generator and availability contract.
 2. Add `routes.ts` inside the module. Export `RouteRecordRaw[]` and use lazy
-   `component: () => import('./pages/module-list-page.vue')` imports.
+   `component: () => import('./pages/ModuleListPage.vue')` imports.
 3. Name the module's entry route exactly as its manifest ID. Set
    `meta.moduleId` to that ID and `meta.view` to its English system title.
 4. Include the module's routes in `src/routes.ts`. The shared shell renders
@@ -47,9 +47,9 @@ tasks remain unavailable, including when accessed directly by URL.
 
 The existing authentication restoration gate runs before workspace content is
 mounted. A signed-out visitor keeps the requested URL while signing in; successful
-email/password sign-in opens that URL. Google OAuth is currently disabled; its
-existing callback still targets `/`. Before enabling Google, implement and verify
-return navigation together with the server redirect allowlist. Expired sessions hide workspace content without discarding
+email/password sign-in opens that URL. Google sign-in returns to `/` instead;
+changing that needs return navigation together with the server redirect allowlist.
+Expired sessions hide workspace content without discarding
 the destination. Explicit sign-out replaces the URL with `/` and unmounts modules.
 The demo requires entering preview again after refresh and then restores its URL.
 

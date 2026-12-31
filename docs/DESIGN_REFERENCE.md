@@ -1,6 +1,6 @@
 # Workstel — acuan desain
 
-> Measurements and dated history. The current rules are in the [UI/UX rulebook](MODULE_STANDARD.md#uiux-rulebook); where an older entry here differs, the rulebook wins.
+> Measurements and dated history. The current rules are in [docs/rules](rules/README.md); where an older entry here differs, the rules win.
 
 Detailed inspection evidence and route coverage: [Sentec UI audit](SENTEC_UI_AUDIT.md).
 Mobile EMS reference and combined recommendations: [EMS mobile audit](EMS_MOBILE_UI_AUDIT.md).

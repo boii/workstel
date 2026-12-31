@@ -27,12 +27,13 @@ Built with Vue 3, TypeScript, Vite and Vuetify. The frontend runs on Cloudflare 
 | Documents & SOPs  | Links to department documents and SOPs (https links only) | Available |
 | Sales CRM         | Accounts, deals, pipeline stages and logged activities    | Available |
 | Room Turnaround   | Per-room cleaning timer, attendants and daily summary     | Available |
+| Casual Attendance | Daily attendance of casual staff, with self check-in      | Available |
 | AC Care           | AC register, service schedule, task claims and readings   | Available |
 | Password Vault    | Private-by-default work accounts with explicit sharing    | Preview   |
 
 **Available** modules use module-specific server grants. A module opens for a staff member only after its migration is installed on the hotel server and a developer grants access on the Users page. Developers can switch a module off from **Settings → Modules**; the data and grants are kept.
 
-Every module is isolated: its own records, RPCs, permissions and audit namespace. Cross-module access needs an approved, server-enforced contract (see [Module standard](docs/MODULE_STANDARD.md#module-isolation)).
+Every module is isolated: its own records, RPCs, permissions and audit namespace. Cross-module access needs an approved, server-enforced contract (see [Module rules](docs/rules/modules.md#isolation)).
 
 ## Quick start
 
@@ -88,7 +89,7 @@ npm run check
 
 The generator copies `src/modules/_template`, registers the manifest and creates a bilingual list page, a service contract, domain types and an acceptance checklist. The generated page already uses the shared patterns: `ModulePage`, `ModuleDialog`, `UndoSnackbar`, the floating primary action on phones, and empty states with an action.
 
-Generation alone does not enable anything in production. Wire the routes, server migration and RPCs, then complete `ACCEPTANCE.md`. Read the [module standard](docs/MODULE_STANDARD.md) and [design reference](docs/DESIGN_REFERENCE.md) first.
+Generation alone does not enable anything in production. Wire the routes, server migration and RPCs, then complete `ACCEPTANCE.md`. Read the [rules](docs/rules/README.md) first.
 
 ## Deployment
 
@@ -113,17 +114,19 @@ The [Quality workflow](.github/workflows/ci.yml) runs `npm run check` and deploy
 
 ## Documentation
 
-| Document                                                                               | Covers                                             |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| [AGENTS.md](AGENTS.md)                                                                 | Contributor rules                                  |
-| [Module standard](docs/MODULE_STANDARD.md)                                             | Required files, isolation, API, security, UI rules |
-| [Design reference](docs/DESIGN_REFERENCE.md)                                           | Measured baseline and history of design changes    |
-| [Engineering workflow](docs/ENGINEERING.md)                                            | Development process                                |
-| [Routing](docs/ROUTING.md)                                                             | Module routes and URLs                             |
-| [Session and auth](docs/SESSION_AUTH.md)                                               | Sign-in and session handling                       |
-| [Deployment](docs/DEPLOYMENT.md)                                                       | Server setup and release records                   |
-| [Vault backend](docs/VAULT_BACKEND_DESIGN.md) · [operations](docs/VAULT_OPERATIONS.md) | Secret storage design and key handling             |
-| [Project skill](.agents/skills/workstel-development/SKILL.md)                          | Guidance for AI coding agents                      |
+| Document                                                                               | Covers                                                   |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| [AGENTS.md](AGENTS.md)                                                                 | Contributor rules                                        |
+| [Rules](docs/rules/README.md)                                                          | Numbered rules: security, modules, UI, wording, delivery |
+| [Decisions](docs/decisions/README.md)                                                  | Approved policies, contracts and open questions          |
+| [Known issues](docs/known-issues.md)                                                   | Pages that do not follow a rule yet                      |
+| [Design reference](docs/DESIGN_REFERENCE.md)                                           | Measured baseline and history of design changes          |
+| [Engineering workflow](docs/ENGINEERING.md)                                            | Development process                                      |
+| [Routing](docs/ROUTING.md)                                                             | Module routes and URLs                                   |
+| [Session and auth](docs/SESSION_AUTH.md)                                               | Sign-in and session handling                             |
+| [Deployment](docs/DEPLOYMENT.md)                                                       | Server setup and release records                         |
+| [Vault backend](docs/VAULT_BACKEND_DESIGN.md) · [operations](docs/VAULT_OPERATIONS.md) | Secret storage design and key handling                   |
+| [Project skill](.agents/skills/workstel-development/SKILL.md)                          | Guidance for AI coding agents                            |
 
 ## Language
 

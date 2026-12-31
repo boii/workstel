@@ -1,0 +1,21 @@
+# Approved cross-module contracts
+
+The only approved access to another module's data or to profile fields (MOD-11, MOD-12). No contract here means no access. Each new contract needs the owner's approval and the same six points.
+
+## Profile display names in Room Turnaround — 7 November 2026
+
+- **Source:** the platform profile (`workstel_private.user_profiles`, self-only by default).
+- **Consumer:** Room Turnaround.
+- **Purpose:** show who is cleaning or cleaned a room by the name staff chose.
+- **Allowed:** the server function `workstel_private.staff_display_name(user)` (not callable by clients) adds `attendant_name` to task rows and `name` to the daily per-attendant totals (migration `202611070001_room_turnaround_attendant_names`).
+- **Data:** the display name only, or the part of the email before @ when none is set; never the job title, extension or locale.
+- **Permission:** the existing Room Turnaround read grant for the task's hotel and department, which already exposed the attendant's email. No other module may read profile fields without its own approved contract.
+
+## Profile display names in Sales CRM — 9 November 2026
+
+- **Source:** the platform profile (`workstel_private.user_profiles`).
+- **Consumer:** Sales CRM.
+- **Purpose:** show who logged an activity by name instead of email.
+- **Allowed:** `sales_activities_list` adds `created_by_name` through `workstel_private.staff_display_name(user)` (migration `202611090002_staff_names`).
+- **Data:** the display name only, or the part of the email before @ when none is set; never the job title, extension or locale.
+- **Permission:** the existing Sales CRM read grant for the account's hotel and department, which already exposed the logger's email. The manager-only `sales_entry_report` (migration `202611090003`) uses the same display name for the people and entries it lists, under the Sales CRM manage grant.

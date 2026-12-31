@@ -21,7 +21,7 @@ const emit = defineEmits<{ back: [] }>();
 const messages = computed(() => (locale.value === 'id' ? id : en));
 
 // In-memory stand-in for api.ts. A real module loads through the shared client, with
-// loading, error and paging state; see docs/MODULE_STANDARD.md and the Documents module.
+// loading, error and paging state; see docs/rules/components.md and the Documents module.
 let store: Row[] = [];
 const records = ref<Row[]>([]);
 const search = ref('');

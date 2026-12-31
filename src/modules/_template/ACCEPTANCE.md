@@ -9,7 +9,7 @@
 - [ ] Audit records contain actor/reference/correlation IDs without secrets.
 - [ ] Loading, empty, no-results, denied, error and saving states are verified.
 - [ ] User-entered records are never translated.
-- [ ] Every page and dialog follows the UI/UX rulebook in docs/MODULE_STANDARD.md, including the parts that are not checked automatically.
+- [ ] Every page and dialog follows docs/rules (ui.md, components.md, wording.md), including the rules marked manual.
 - [ ] 320px, 390px and 1280px in English and Indonesian show no cut text and no horizontal overflow.
 - [ ] Keyboard, focus return, accessible labels and touch targets are verified.
 - [ ] npm run modules:check and npm run build pass.

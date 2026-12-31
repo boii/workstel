@@ -58,7 +58,7 @@ These thresholds are general rules of thumb for comfort cooling, fixed in v1. Th
 
 `pages/ModuleListPage.vue` uses `live-api.ts` in production and `demo-api.ts` (in memory) in demo mode. Technicians with an area start on **My tasks**; others start on all tasks. **Report complaint** is the page's primary action for everyone who can write and asks for the unit; from a unit's row menu the unit is already chosen.
 
-Import splits each pasted line on tabs, else semicolons, else commas. In a comma-separated line, a decimal comma in the capacity (`1,5 PK`) does not start a new column. Staff are shown by the part of their email before @, because reading profile display names needs its own approved contract (see `docs/MODULE_STANDARD.md`).
+Import splits each pasted line on tabs, else semicolons, else commas. In a comma-separated line, a decimal comma in the capacity (`1,5 PK`) does not start a new column. Staff are shown by the part of their email before @, because reading profile display names needs its own approved contract (see `docs/decisions/contracts.md`).
 
 ## Not implemented
 
