@@ -47,6 +47,6 @@ Rules: UI-27, UI-28, TXT-07.
 
 The owner followed the proposals for the three remaining open decisions.
 
-- **D-01 Touch size of text links.** A text link that is the only way to open something has a 44px touch area; a link inside a sentence, or one that repeats a button in the same row, has at least 24px. Reason: staff mis-tap small links on phones. Applied with one addition: 24px is also enough when a 44px control in the record's details opens the same thing, which keeps the website line in the Vault list compact.
+- **D-01 Touch size of text links.** A text link that is the only way to open something has a 44px touch area; a link inside a sentence, or one that repeats a button in the same row, has at least 24px. Reason: staff mis-tap small links on phones. Applied with one addition: 24px is also enough when a 44px control in the record's details opens the same thing, which keeps the website line in the Vault list compact. The owner was told about this addition before allowing the merge.
 - **D-02 Secondary heading actions on phones.** A phone shows at most two; more go into one `ActionMenu`. Reason: the list starts higher on the screen. The cost is one more tap for the actions in the menu.
 - **D-03 Module names in Indonesian.** The present mix of English and Indonesian names stays. Reason: no sign that staff are more used to translated names; ask the owner again if there is.

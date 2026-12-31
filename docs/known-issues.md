@@ -10,7 +10,8 @@ Known on 26 December 2026. Fix an entry with the next change to that page, then 
 - **Dates** (TXT-08): the Vault audit log, the platform audit log and the Vault account detail use the American format in English.
 - **Hints under fields** (UI-06): Vuetify draws them at 60% opacity, about 3:1 on white. This affects every form; fix it once in the shared styles.
 - **Touch size of chips** (UI-21): the remove icon in `EmptyFilterChips` is about 11px high; fix it once there.
-- **Touch size of buttons** (UI-21): menu items in `ActionMenu` and the language buttons in Settings on a tablet are 40px high; the role chips in the AC Care areas dialog are smaller still.
+- **Touch size of buttons** (UI-21): menu items in `ActionMenu` are 40px high on phones and tablets, and so are the language buttons in Settings on a tablet; the role chips in the AC Care areas dialog are smaller still.
+- **Touch size of the logo** (UI-28): the Workstel wordmark link in the header is 30 to 43px high on phones and tablets.
 - **Focus after a dialog** (UI-23): after Escape in a `ModuleDialog` the focus goes to the page, not to the control that opened it. Seen in AC Care and Casual Attendance on 31 December 2026; fix it once in `ModuleDialog`.
 - **Icon buttons without a `title`** (CMP-20): Close in `ModuleDialog`, seven buttons in `App.vue`, and one each in the Sales CRM account detail and the Vault account list. They do have an `aria-label`.
 - **Search length** (CMP-04): AC Care (80), Casual Attendance (80 and 100), Vehicle Checklist (100) and Users (254) differ from 150; the dashboard and Vault have no limit. Room Turnaround keeps 10, because it searches room numbers.

@@ -539,6 +539,10 @@
   .hk-room-list.stack-table-container .stack-table td::before {
     display: none;
   }
+  /* The touch height is for the table; here two short lines already make a tall row. */
+  .hk-room-list .stack-table .hk-room-row td {
+    height: auto;
+  }
   .hk-room-list.stack-table-container .stack-table td.stack-table-primary {
     grid-column: 1;
   }
