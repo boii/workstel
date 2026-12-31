@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
 type RpcResult = {
@@ -22,20 +22,10 @@ test('Vault ownership moves without losing passwords, and department shares are 
   const now = () => Math.floor(Date.now() / 1000);
   try {
     await db.exec(
-      `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;`,
+      `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique,raw_app_meta_data jsonb not null default '{}',raw_user_meta_data jsonb not null default '{}',created_at timestamptz default now(),last_sign_in_at timestamptz,banned_until timestamptz);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;`,
     );
-    for (const name of [
-      '202611010001_vault_metadata',
-      '202611010002_audit_visibility',
-      '202611010003_private_vault',
-      '202611010004_secret_boundary',
-      '202611010005_local_encryption',
-      '202611030001_module_audit_isolation',
-      '202611040001_module_access',
-      '202611040006_module_switch',
-      '202611040008_vault_ownership',
-    ])
-      await db.exec(await readFile('supabase/migrations/' + name + '.sql', 'utf8'));
+    for (const file of (await readdir('supabase/migrations')).sort())
+      await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
     const people: [string, string][] = [
       [owner, 'owner@example.com'],
       [colleague, 'colleague@example.com'],

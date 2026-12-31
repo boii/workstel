@@ -2,7 +2,7 @@
 
 How to read these rules: [README.md](README.md). Details: [SESSION_AUTH.md](../SESSION_AUTH.md), [VAULT_BACKEND_DESIGN.md](../VAULT_BACKEND_DESIGN.md) and [VAULT_OPERATIONS.md](../VAULT_OPERATIONS.md).
 
-The tests named here are [supabase/tests/security-rules.test.ts](../../supabase/tests/security-rules.test.ts), [scripts/security-rules.test.ts](../../scripts/security-rules.test.ts) and the tests of each service. A new database function fails the first one until you add a valid call for it to `validCalls`.
+The tests named here are [supabase/tests/security-rules.test.ts](../../supabase/tests/security-rules.test.ts), [scripts/security-rules.test.ts](../../scripts/security-rules.test.ts) and the tests of each service. A new database function fails the first one until you add a valid call for it to `validCalls`. One that archives records also needs its new values in `saveInputs`, and one that only the backend may run belongs in `backendOnly` after a review of its access check and audit. A new `usePersistedRef` key fails the second one until you add it to its list.
 
 ## Access
 
@@ -21,10 +21,10 @@ The tests named here are [supabase/tests/security-rules.test.ts](../../supabase/
 
 ## Audit
 
-- **SEC-09 · MUST** — Audit on the server: create, update, delete, approve, archive, restore, export, secret write, secret reveal and access-policy changes, plus successful and denied access to sensitive resources. `[auto: npm test, for database functions that signed-in users call only]`
+- **SEC-09 · MUST** — Audit on the server: create, update, delete, approve, archive, restore, export, secret write, secret reveal and access-policy changes, plus successful and denied access to sensitive resources. `[auto: npm test, for database functions that signed-in users call only: one call each, plus create, update, archive and restore where the function saves records]`
 - **SEC-10 · MUST** — Give each audit event the actor, hotel/department scope, resource reference, action, outcome, server timestamp and correlation ID. Never record a secret value, token or credential. `[auto: npm test, for the event fields only]`
 - **SEC-11 · MUST** — Keep audit records append-only with restricted, explicitly scoped readers, and log the readers' own access. `[auto: npm test]`
-- **SEC-12 · MUST** — Refuse to release a secret when the audit cannot be stored. Other security-critical changes record their audit in the same transaction, or in a durable outbox, before reporting success. `[auto: npm test, for database functions and secret release only]`
+- **SEC-12 · MUST** — Refuse to release a secret when the audit cannot be stored. Other security-critical changes record their audit in the same transaction, or in a durable outbox, before reporting success. `[auto: npm test, for database functions, except restore, and secret release only]`
 - **SEC-13 · MUST** — Define retention, backup and monitoring of audit records before production use. `[manual]`
 - **SEC-14 · MUST** — Filter a module's audit API to its own namespace on the server, before ordering and paging. A frontend filter is not a boundary. Record audit-reader access in the owning module's namespace. `[auto: npm test, for the Vault reader only]`
 - **SEC-15 · MUST** — Never let module audit permission expose platform events or another module's events. Session, staff-access and bootstrap events stay platform-owned; preserve existing audit history and do not reclassify it. A shared audit table is allowed only behind scoped server APIs, and no audit aggregation across modules is authorized by default. `[auto: npm test, for the Vault reader only]`

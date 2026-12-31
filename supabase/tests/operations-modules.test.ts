@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
 type RpcResult = {
@@ -32,16 +32,10 @@ test('Vehicle Checklist and Bin Card enforce module scope in PostgreSQL', async 
   };
   try {
     await db.exec(
-      `create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text unique);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;`,
+      `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique,raw_app_meta_data jsonb not null default '{}',raw_user_meta_data jsonb not null default '{}',created_at timestamptz default now(),last_sign_in_at timestamptz,banned_until timestamptz);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;`,
     );
-    for (const migration of [
-      '202611010001_vault_metadata',
-      '202611010002_audit_visibility',
-      '202611040001_module_access',
-      '202611040002_vehicle_checklist',
-      '202611040003_bin_card',
-    ])
-      await db.exec(await readFile('supabase/migrations/' + migration + '.sql', 'utf8'));
+    for (const file of (await readdir('supabase/migrations')).sort())
+      await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
     await db.query('insert into auth.users values ($1,$2),($3,$4),($5,$6),($7,$8)', [
       manager,
       'manager@example.com',
@@ -86,11 +80,14 @@ test('Vehicle Checklist and Bin Card enforce module scope in PostgreSQL', async 
       return result.rows[0].r;
     }
     const key = () => crypto.randomUUID();
+    /** The two modules under test, out of every installed module. */
+    const tested = (modules: unknown) =>
+      (modules as string[]).filter((id) => ['bin-card', 'vehicle'].includes(id));
 
     await t.test('module access advertises installed modules and only granted scopes', async () => {
       await as(manager);
       const access = await rpc('workstel_module_access');
-      assert.deepEqual(access.meta?.installedModules, ['bin-card', 'vehicle']);
+      assert.deepEqual(tested(access.meta?.installedModules), ['bin-card', 'vehicle']);
       assert.equal((access.data as unknown[]).length, 2);
       await as(vaultOnly);
       assert.deepEqual((await rpc('workstel_module_access')).data, []);
@@ -291,7 +288,7 @@ test('Vehicle Checklist and Bin Card enforce module scope in PostgreSQL', async 
       'accounting is a canonical department that needs explicit membership',
       async () => {
         await db.exec('reset role');
-        // Applied after hotels exist, as on the live server, so the backfill has a hotel to extend.
+        // Applied again after hotels exist, as on the live server, so the backfill has a hotel to extend.
         await db.exec(
           await readFile('supabase/migrations/202611040004_accounting_department.sql', 'utf8'),
         );
@@ -355,8 +352,6 @@ test('Vehicle Checklist and Bin Card enforce module scope in PostgreSQL', async 
     });
 
     await t.test('developers switch modules on the server without losing data', async () => {
-      await db.exec('reset role');
-      await db.exec(await readFile('supabase/migrations/202611040006_module_switch.sql', 'utf8'));
       await as(manager);
       assert.equal((await rpc('workstel_module_access')).meta?.platformAdmin, false);
       assert.equal(
@@ -376,7 +371,7 @@ test('Vehicle Checklist and Bin Card enforce module scope in PostgreSQL', async 
       const off = await rpc('workstel_set_module_enabled', ['vehicle', false]);
       assert.equal(off.data?.enabled, false);
       const access = await rpc('workstel_module_access');
-      assert.deepEqual(access.meta?.installedModules, ['bin-card']);
+      assert.deepEqual(tested(access.meta?.installedModules), ['bin-card']);
       assert.ok(
         !(access.data as Record<string, unknown>[]).some((row) => row.moduleId === 'vehicle'),
       );
@@ -385,7 +380,9 @@ test('Vehicle Checklist and Bin Card enforce module scope in PostgreSQL', async 
       assert.ok((await rpc('bin_card_list_items', [hotel])).data);
       const listed = (await rpc('workstel_list_modules')).data as Record<string, unknown>[];
       assert.deepEqual(
-        listed.map((row) => [row.moduleId, row.enabled, row.updatedByEmail]),
+        listed
+          .filter((row) => tested([row.moduleId]).length)
+          .map((row) => [row.moduleId, row.enabled, row.updatedByEmail]),
         [
           ['bin-card', true, null],
           ['vehicle', false, 'manager@example.com'],
@@ -399,7 +396,7 @@ test('Vehicle Checklist and Bin Card enforce module scope in PostgreSQL', async 
       const after = await rpc('vehicle_list_units', [hotel, null, 'all']);
       assert.deepEqual(after.data, before.data);
       assert.equal(
-        (await rpc('workstel_set_module_enabled', ['sales-crm', false])).error,
+        (await rpc('workstel_set_module_enabled', ['unknown-module', false])).error,
         'MODULE_NOT_INSTALLED',
       );
       await db.exec('reset role');

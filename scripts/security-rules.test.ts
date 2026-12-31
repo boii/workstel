@@ -85,6 +85,23 @@ test('SEC-06: only the listed files use browser storage', () => {
   assert.match(read('src/auth/client.ts'), /createAuthStorage\(window\.sessionStorage\)/);
 });
 
+test('SEC-06: only the listed preferences are remembered in the browser', () => {
+  const remembered = appFiles
+    .filter((path) => path !== 'src/core/use-persisted-ref.ts')
+    .flatMap((path) =>
+      // A key that is not a plain text shows up as 'unknown' and fails the comparison.
+      [...read(path).matchAll(/\busePersistedRef\s*(?:<[^()]*>)?\(\s*(?:'([^']*)')?/g)].map(
+        (match) => path + ': ' + (match[1] ?? 'unknown'),
+      ),
+    );
+  // Add a key only when its value is neither a secret nor operational data.
+  assert.deepEqual(remembered.sort(), [
+    'src/App.vue: workstel.favorites',
+    'src/modules/room-turnaround/pages/ModuleListPage.vue: workstel.room-turnaround.view',
+    'src/shared/command-palette.vue: workstel.palette.recent',
+  ]);
+});
+
 test('SEC-06: the app writes no log, and server logs stay on the reviewed lines', () => {
   const logs = (path: string) =>
     [...read(path).matchAll(/\bconsole\s*\.\s*\w+\([^\n]*/g)].map(
