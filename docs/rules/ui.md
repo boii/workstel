@@ -9,16 +9,16 @@ How to read these rules: [README.md](README.md). They cover every module, Users,
 - **UI-03 · MUST** — Use the shared thin header on desktop. On phones use one column, with the navigation under the top header row. `[manual]`
 - **UI-04 · MUST** — Write styles with the `:root` tokens in `src/styles.css`, not as literals. `[auto: styles:check, for most values]`
 
-| Value                       | Token                                                                                                                |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Font size, weight           | `--workstel-font-*`, `--workstel-weight-*`                                                                           |
-| Line height, letter spacing | `--workstel-leading-*`, `--workstel-tracking-*`                                                                      |
-| Spacing, corners, shadow    | `--workstel-space-*`, `--workstel-radius-*`, `--workstel-shadow-*`                                                   |
-| Icon size                   | `--workstel-icon-*`, as `v-icon size="var(--workstel-icon-sm)"`                                                      |
-| Height                      | `--workstel-touch-target`, `--workstel-control-*`, `--workstel-row-*`, `--workstel-header-height`                    |
-| Stacking                    | `--workstel-z-*`                                                                                                     |
-| Colour                      | the text, avatar, status and surface tokens; `rgb(var(--v-theme-primary))` for the primary colour                    |
-| Deliberate exception        | a comment `token-exempt: <reason>` on the same line or the line above; it works for every rule marked `styles:check` |
+| Value                       | Token                                                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Font size, weight           | `--workstel-font-*`, `--workstel-weight-*`                                                                                  |
+| Line height, letter spacing | `--workstel-leading-*`, `--workstel-tracking-*`                                                                             |
+| Spacing, corners, shadow    | `--workstel-space-*`, `--workstel-radius-*`, `--workstel-shadow-*`                                                          |
+| Icon size                   | `--workstel-icon-*`, as `v-icon size="var(--workstel-icon-sm)"`                                                             |
+| Height                      | `--workstel-touch-target`, `--workstel-link-target`, `--workstel-control-*`, `--workstel-row-*`, `--workstel-header-height` |
+| Stacking                    | `--workstel-z-*`                                                                                                            |
+| Colour                      | the text, avatar, status and surface tokens; `rgb(var(--v-theme-primary))` for the primary colour                           |
+| Deliberate exception        | a comment `token-exempt: <reason>` on the same line or the line above; it works for every rule marked `styles:check`        |
 
 - **UI-05 · MUST** — Add no breakpoint of your own. How: phone layout at 680px, the narrow list row at 760px, the smallest phones at `max-width: 359px`; in script, `usePhone()` from `src/shared/breakpoints.ts`. A toolbar inside `ModulePage` may use a 720px container query. The shared styles also switch at 1200px, 1050px and 760px (header) and at container widths of 400px (toolbars) and 560px (`stack-table`). `[auto: styles:check, for media queries in feature code]`
 
@@ -42,6 +42,7 @@ How to read these rules: [README.md](README.md). They cover every module, Users,
 
 - **UI-11 · MUST** — Build pages with `ModulePage`, in this order: back link, title with the record count under it, heading actions, demo notice, summary tiles or a running-task banner, tabs and toolbar, content, Load more. `[manual]`
 - **UI-12 · MUST** — Give a page one filled primary action, last in the heading; other heading actions are text or icon buttons before it. Except: Room Turnaround has none, because the room tile is the action, and My attendance has it in the card. `[manual]`
+- **UI-27 · MUST** — On phones, show at most two secondary actions in the heading. With more, show the first one and put the rest in one `ActionMenu`. `[manual]`
 - **UI-13 · MUST** — Leave the primary action out when the page has nothing to create or the person has no permission. `[manual]`
 - **UI-14 · MUST** — Give the primary action `class="module-primary-action"`, once per page. On phones it floats at the bottom right, shrinks to a 52px round icon while scrolling down, and shows its label again on any upward scroll, at the top and on keyboard focus. `[manual]`
 - **UI-15 · MUST** — Choose an icon for it that is clear on its own: plus for adding, a specific icon for anything else. `[manual]`
@@ -53,7 +54,8 @@ How to read these rules: [README.md](README.md). They cover every module, Users,
 - **UI-18 · MUST** — Never let the page scroll sideways. Except: a dense table may scroll inside a labelled region. `[manual]`
 - **UI-19 · MUST** — Let labels, tabs, chips and buttons wrap or fit; never cut them off. A search placeholder fits at 390px; at 320px it may end in an ellipsis if the first words still say what is searched. `[manual]`
 - **UI-20 · MUST** — Wrap long names from people with `overflow-wrap: anywhere`. `[manual]`
-- **UI-21 · MUST** — Make buttons, icon buttons, fields and selects at least 44px high on phones and coarse pointers (`--workstel-touch-target`). Fields stay 40px with a mouse. Text links: [open decision](../decisions/open.md) D-01. `[manual]`
+- **UI-21 · MUST** — Make buttons, icon buttons, fields and selects at least 44px high on phones and coarse pointers (`--workstel-touch-target`). Fields stay 40px with a mouse. `[manual]`
+- **UI-28 · MUST** — Give a text link or text-only button the same 44px touch area on phones and coarse pointers. Except: 24px (`--workstel-link-target`) is enough inside a sentence, or when a 44px control in the same row or in the record's details opens the same thing. `[manual]`
 
 ## Keyboard, focus and motion
 

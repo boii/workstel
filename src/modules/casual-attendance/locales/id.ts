@@ -66,7 +66,7 @@ export default {
   corrected: 'dikoreksi',
   checkIn: 'Masuk',
   checkOut: 'Pulang',
-  moreActions: 'Aksi lainnya',
+  moreActions: 'Aksi lain',
   correctTime: 'Koreksi jam',
   markLeave: 'Izin atau sakit…',
   markAbsent: 'Tandai tidak hadir',

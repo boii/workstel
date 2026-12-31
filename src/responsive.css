@@ -88,6 +88,21 @@
     min-width: var(--workstel-touch-target);
     min-height: var(--workstel-touch-target);
   }
+  /* The back link gets the full touch height; the margins give the added space back. */
+  :is(
+    .module-breadcrumb,
+    .vehicle-breadcrumb,
+    .bin-breadcrumb,
+    .documents-breadcrumb,
+    .sales-breadcrumb,
+    .hk-breadcrumb,
+    .vault-breadcrumb
+  ) {
+    min-height: var(--workstel-touch-target);
+    margin-block: calc(var(--workstel-space-2) * -1) var(--workstel-space-0_5);
+    /* Stay above the title, which starts 2px inside this area on phones. */
+    position: relative;
+  }
   .v-field__input {
     font-size: 16px; /* token-exempt: 16px touch input stops iOS zoom */
   }
@@ -123,7 +138,7 @@
     .hk-breadcrumb,
     .vault-breadcrumb
   ) {
-    margin-bottom: var(--workstel-space-1_5);
+    margin-bottom: calc(var(--workstel-space-0_5) * -1);
   }
   :is(
     .module-notice,

@@ -148,7 +148,7 @@ Route `/casual-attendance/me`, named `casual-attendance-me`, added to the module
 
 ### Self check-in settings (managers)
 
-- A text button **Self check-in** in the page `#actions` slot, next to Export, for managers. The page keeps one primary action (Add).
+- A text button **Self check-in** in the page `#actions` slot, next to Export, for managers. The page keeps one primary action (Add). On phones, the Recap tab moves it and My attendance into **More actions** (UI-27).
 - It opens a `ModuleDialog` form with a department select (managed departments only), the four settings, `dirty` tracking and version conflict handling as in the existing forms.
 - No new tab; the three tabs stay Today, People and Recap.
 

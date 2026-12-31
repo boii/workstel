@@ -8,6 +8,7 @@ import EmptyFilterChips from '../../../shared/empty-filter-chips.vue';
 import FilterGroup from '../../../shared/filter-group.vue';
 import ListRow from '../../../shared/list-row.vue';
 import UndoSnackbar from '../../../shared/undo-snackbar.vue';
+import { usePhone } from '../../../shared/breakpoints';
 import { useOptimisticArchive, useUndoNotice } from '../../../core/use-optimistic-archive';
 import { runtime } from '../../../config/runtime';
 import type { ModuleAssignment } from '../../../core/module-access';
@@ -512,6 +513,16 @@ async function confirmUnlink() {
   }
 }
 const settingsOpen = ref(false);
+
+// Heading actions. Phones show at most two besides Add, so with all three the last two fold
+// into one menu (UI-27).
+const phone = usePhone();
+const canExport = computed(() => tab.value === 'recap' && recapRows.value.length > 0);
+const foldActions = computed(
+  () =>
+    phone.value && canExport.value && selfLinked.value && manageableDepartments.value.length > 0,
+);
+const openMyAttendance = () => router.push({ name: 'casual-attendance-me' });
 async function settingsSaved() {
   showNotice(messages.value.settingsSaved);
 }
@@ -771,20 +782,30 @@ const periodItems = computed(() => {
     >
       <template #actions>
         <v-btn
-          v-if="tab === 'recap' && recapRows.length"
+          v-if="canExport"
           variant="text"
           prepend-icon="mdi-download"
           :loading="exporting"
           @click="exportRecap"
           >{{ messages.export }}</v-btn
+        ><ActionMenu
+          v-if="foldActions"
+          :label="messages.moreActions"
+          ><v-list-item
+            prepend-icon="mdi-account-clock-outline"
+            :title="messages.myAttendance"
+            @click="openMyAttendance" /><v-list-item
+            prepend-icon="mdi-cellphone-check"
+            :title="messages.selfSettings"
+            @click="settingsOpen = true" /></ActionMenu
         ><v-btn
-          v-if="selfLinked"
+          v-if="selfLinked && !foldActions"
           variant="text"
           prepend-icon="mdi-account-clock-outline"
-          @click="router.push({ name: 'casual-attendance-me' })"
+          @click="openMyAttendance"
           >{{ messages.myAttendance }}</v-btn
         ><v-btn
-          v-if="manageableDepartments.length"
+          v-if="manageableDepartments.length && !foldActions"
           variant="text"
           prepend-icon="mdi-cellphone-check"
           @click="settingsOpen = true"

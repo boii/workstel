@@ -470,3 +470,21 @@
     gap: var(--workstel-space-2_5);
   }
 }
+
+/* Touch: the account name is the only way to open an account. The website below it also opens
+   from the account's details, so it keeps the smaller link size. */
+@media (max-width: 680px), (pointer: coarse) {
+  .vault-compact-account-title {
+    align-items: flex-end;
+  }
+  .vault-compact-account-title .vault-account-name {
+    min-height: var(--workstel-touch-target);
+    padding-top: var(--workstel-space-5);
+  }
+  .vault-compact-list .vault-compact-domain {
+    min-height: var(--workstel-link-target);
+  }
+  .vault-details .vault-compact-domain {
+    min-height: var(--workstel-touch-target);
+  }
+}

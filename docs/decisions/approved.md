@@ -40,3 +40,13 @@ The owner decided that three written rules that the code does not follow change 
 - **D-04 API address.** Replaces "API prefix: /api/v1/modules/<module-id>." Modules call named Supabase functions through `moduleRpc`. Password Vault uses its own `vaultRpc`, and the `workstel-vault` server function for secrets.
 - **D-05 Error shape.** Replaces "Responses use {data, meta, error}" and "Errors contain code, messageKey, fieldErrors and correlationId." Module functions return `{data}`, with `meta` when there is something to add, or `{error: 'CODE'}`. The `workstel-vault` server function, and the platform's own `workstel-users`, return `{error: {code, reference}}`. Never exposing stacks or secrets (SEC-08) stays, and so do correlation IDs in audit events (SEC-10).
 - **D-06 Base record type.** Replaces "Domain records extend BaseRecord." The type is optional.
+
+## Touch size of links, heading actions on phones, module names — 31 December 2026
+
+Rules: UI-27, UI-28, TXT-07.
+
+The owner followed the proposals for the three remaining open decisions.
+
+- **D-01 Touch size of text links.** A text link that is the only way to open something has a 44px touch area; a link inside a sentence, or one that repeats a button in the same row, has at least 24px. Reason: staff mis-tap small links on phones. Applied with one addition: 24px is also enough when a 44px control in the record's details opens the same thing, which keeps the website line in the Vault list compact.
+- **D-02 Secondary heading actions on phones.** A phone shows at most two; more go into one `ActionMenu`. Reason: the list starts higher on the screen. The cost is one more tap for the actions in the menu.
+- **D-03 Module names in Indonesian.** The present mix of English and Indonesian names stays. Reason: no sign that staff are more used to translated names; ask the owner again if there is.

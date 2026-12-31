@@ -85,6 +85,7 @@
   /* Heights: the header, buttons and toggles, mobile touch targets, and list rows. */
   --workstel-header-height: 64px;
   --workstel-touch-target: 44px;
+  --workstel-link-target: 24px;
   --workstel-control-sm: 36px;
   --workstel-control-md: 40px;
   --workstel-control-lg: 48px;

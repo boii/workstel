@@ -116,6 +116,20 @@
   font-weight: var(--workstel-weight-semibold);
   color: var(--workstel-primary-text);
 }
+@media (max-width: 680px), (pointer: coarse) {
+  /* The touch areas use the cell padding, so they fill the row without overlapping the next one. */
+  .hk-room-row td {
+    height: var(--workstel-touch-target);
+  }
+  .hk-sort {
+    min-height: var(--workstel-touch-target);
+    margin-block: calc(var(--workstel-space-1) * -1);
+  }
+  .hk-room-link {
+    min-height: var(--workstel-touch-target);
+    margin-block: calc(var(--workstel-space-3) * -1);
+  }
+}
 .hk-list-time {
   color: var(--workstel-info-text);
 }

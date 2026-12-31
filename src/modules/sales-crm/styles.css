@@ -414,6 +414,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* The account link repeats "View account" in the row's menu; phone and email are the only way
+   to call or write from the app. */
+@media (max-width: 680px), (pointer: coarse) {
+  .sales-link {
+    min-height: var(--workstel-link-target);
+  }
+  .sales-contact a {
+    min-height: var(--workstel-touch-target);
+  }
+}
 @media (max-width: 680px) {
   .sales-summary {
     gap: var(--workstel-space-1_5);
@@ -427,9 +437,6 @@
   }
   .sales-tabs {
     margin-bottom: var(--workstel-space-2_5);
-  }
-  .sales-contact a {
-    min-height: var(--workstel-touch-target);
   }
   .sales-mini-list .v-btn--icon {
     width: var(--workstel-touch-target) !important;

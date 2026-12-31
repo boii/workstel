@@ -36,7 +36,7 @@ How to read these rules: [README.md](README.md).
 | Try another search or filter. | Coba pencarian atau filter lain.    |                             |
 | You do not have permission …  | Anda tidak punya izin …             | tidak memiliki izin         |
 
-- **TXT-07 · MUST** — Use the module name from the module's own locale. In Indonesian, Bin Card, Vehicle Checklist, Sales CRM and Password Vault stay English; the others are Dokumen & SOP, Waktu Siap Kamar, Perawatan AC and Absensi Casual. Whether to keep this mix is [open decision](../decisions/open.md) D-03. `[manual]`
+- **TXT-07 · MUST** — Use the module name from the module's own locale. In Indonesian, Bin Card, Vehicle Checklist, Sales CRM and Password Vault stay English; the others are Dokumen & SOP, Waktu Siap Kamar, Perawatan AC and Absensi Casual. Keep this mix; do not translate the English names. `[manual]`
 
 ## Dates, numbers and units
 
