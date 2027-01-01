@@ -128,7 +128,7 @@ export function makeVaultHandler(config: VaultServerConfig, fetcher: typeof fetc
         throw new SafeError('UNAUTHENTICATED', 401);
       const token = authorization.slice(7);
       // Auth validates the signature/expiry; locally decoded claims are trusted only afterward.
-      async function json(url: string, init: RequestInit) {
+      async function json(url: string, init: RequestInit, signedOut = [401]) {
         let result: Response;
         try {
           result = await fetcher(url, {
@@ -139,11 +139,8 @@ export function makeVaultHandler(config: VaultServerConfig, fetcher: typeof fetc
         } catch {
           throw new SafeError('SERVICE_UNAVAILABLE');
         }
-        if (!result.ok)
-          throw new SafeError(
-            result.status === 401 ? 'UNAUTHENTICATED' : 'SERVICE_UNAVAILABLE',
-            result.status === 401 ? 401 : 503,
-          );
+        if (signedOut.includes(result.status)) throw new SafeError('UNAUTHENTICATED', 401);
+        if (!result.ok) throw new SafeError('SERVICE_UNAVAILABLE');
         if (result.status === 204) return {};
         try {
           const reader = result.body?.getReader();
@@ -175,9 +172,12 @@ export function makeVaultHandler(config: VaultServerConfig, fetcher: typeof fetc
           throw new SafeError('SERVICE_UNAVAILABLE');
         }
       }
-      const user = await json(config.supabaseUrl + '/auth/v1/user', {
-        headers: { apikey: config.publicKey, Authorization: authorization },
-      });
+      // Auth answers 403 for a token it does not accept.
+      const user = await json(
+        config.supabaseUrl + '/auth/v1/user',
+        { headers: { apikey: config.publicKey, Authorization: authorization } },
+        [401, 403],
+      );
       const jwt = claims(token);
       if (
         typeof user.id !== 'string' ||

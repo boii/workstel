@@ -35,7 +35,7 @@ async function submit() {
     emit('changed');
   } catch (failure) {
     error.value = userErrorKey(failure);
-    reauth.value = error.value === 'passwordReauth';
+    reauth.value = error.value === 'reauthRequired';
   } finally {
     saving.value = false;
   }

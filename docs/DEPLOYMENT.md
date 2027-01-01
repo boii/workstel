@@ -217,7 +217,7 @@ Migration `202611040006_module_switch.sql` adds the module switch (`installed_mo
 
 Migration `202611040007_user_admin.sql` adds developer-only, audited RPCs to list users and set department membership with Vault flags, Vehicle Checklist and Bin Card levels and the developer role (a developer cannot remove their own role), plus a `must_change_password` flag reported by `workstel_module_access()`. Service-role-only helpers record audit events and set the flag.
 
-The `workstel-users` edge function (`backend/users`) creates accounts, resets passwords, blocks and unblocks sign-in through the GoTrue admin API, and changes the caller's own password after a sign-in within the last 10 minutes. Developer status is checked with the caller's own token. Temporary passwords are generated on the server, returned once with `no-store`, and never logged or stored; the user must replace them at the next sign-in. Developers cannot reset, block or change their own account through admin actions. Install it by copying `backend/users/handler.ts` and `index.ts` to `/opt/workstel/volumes/functions/workstel-users/`; it uses the existing function environment (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `WORKSTEL_FRONTEND_ORIGIN`).
+The `workstel-users` edge function (`backend/users`) creates accounts, resets passwords, blocks and unblocks sign-in through the GoTrue admin API, and changes the caller's own password. Each of these needs a sign-in within the last 10 minutes (SEC-23). Developer status is checked with the caller's own token. Temporary passwords are generated on the server, returned once with `no-store`, and never logged or stored; the user must replace them at the next sign-in. Developers cannot reset, block or change their own account through admin actions. Install it by copying `backend/users/handler.ts` and `index.ts` to `/opt/workstel/volumes/functions/workstel-users/`; it uses the existing function environment (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `WORKSTEL_FRONTEND_ORIGIN`).
 
 SMTP on the hotel stack still uses the template sender, so invitation and recovery emails are not used. Blocking ends sign-in and token refresh; an already issued access token remains valid until it expires.
 
@@ -659,3 +659,18 @@ Released on 1 January 2027 from commit 18dd454, replacing 0779bea: frontend firs
 Migration `202701010001_platform_audit_people.sql` replaces two functions and changes no table or stored row. Release the frontend first, then apply the migration: the new page also works with the old function (short IDs, no access changes), but the old page refuses the new events and shows "Request failed" until it is reloaded.
 
 Rollback: run `infra/rollback-platform-audit-people.sql` first, then redeploy the older frontend. The file restores the previous reader with its execute rights and removes the ledger row, so the migration can be applied again; own password changes stay recorded (tested in `supabase/tests/platform-audit.test.ts`). Do not drop the function or rerun `202611050001_platform_audit.sql`: that file uses `create function` and fails while the function exists.
+
+## Gateway paths for sign-in — 1 January 2027
+
+Installed on the hotel server on 1 January 2027 at 22:27 WIB, with the owner's approval. The gateway now passes only the Auth paths that Workstel uses and answers 403 to the others under `/auth/v1`. The installed text is `infra/envoy-auth-allowlist.yaml`; it stands first under `routes:` in the gateway's listener template, `lds.template.yaml`.
+
+- **After every Supabase update, check that the block is still there.** An update can replace the template. Then `/auth/v1/verify` must answer 403 and `/auth/v1/settings`, with the public key, 200.
+- **No longer available:** invitations from Supabase Studio, magic links, one-time codes and recovery emails. Workstel does not use them. Developers create accounts and reset passwords in Users.
+- **A new sign-in feature** needs its path added here first, with a security review.
+- **To go back,** restore `/opt/workstel/backups/lds.template.yaml.pre-auth-allowlist-20270101` and restart the `workstel-envoy` container.
+
+## Recent sign-in for account changes — not released yet
+
+Creating an account, resetting a password, blocking and unblocking now need a sign-in within the last 10 minutes, as an own password change already did. Users then shows "Sign in again". Password Vault says that the session has ended when Auth refuses the token, instead of blaming the password service.
+
+No migration. Release the frontend first, then `backend/users/handler.ts` and `backend/vault/handler.ts`. In the other order a developer sees the older text, which speaks only of changing a password, until the page is reloaded.

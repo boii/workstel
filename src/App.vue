@@ -948,6 +948,7 @@ function logout() {
             v-else-if="view === 'Users' && isDeveloper"
             :demo="runtime.demo"
             :self-email="auth.email.value"
+            @sign-out="logout"
           />
           <!-- ModulePage inside renders the heading, as module pages do. -->
           <AuditPage

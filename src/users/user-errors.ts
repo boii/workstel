@@ -8,7 +8,7 @@ const keys: Record<string, MessageKey> = {
   INVALID_INPUT: 'userErrorInvalidEmail',
   ACCESS_DENIED: 'userErrorDenied',
   WEAK_PASSWORD: 'passwordWeak',
-  REAUTH_REQUIRED: 'passwordReauth',
+  REAUTH_REQUIRED: 'reauthRequired',
 };
 /** Safe, localized message key for a user-administration failure. */
 export function userErrorKey(error: unknown): MessageKey {

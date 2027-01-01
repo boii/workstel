@@ -28,6 +28,7 @@ export default {
   verifyIdentity: 'Verifikasi identitas',
   rateLimited: 'Terlalu banyak permintaan. Coba lagi dalam satu menit.',
   secretError: 'Layanan password belum mengonfirmasi. Muat ulang dan coba lagi.',
+  signedOut: 'Sesi Anda sudah berakhir. Login ulang.',
   noPassword: 'Belum ada password tersimpan.',
   revealHint: 'Tersembunyi setelah 30 detik, atau saat dialog ditutup atau tab ditinggalkan.',
   hidePassword: 'Sembunyikan password',

@@ -109,6 +109,11 @@ function authTime(jwt: Record<string, unknown>) {
   );
 }
 
+/** Account changes need a sign-in within the last 10 minutes (SEC-23). */
+function requireRecentSignIn(jwt: Record<string, unknown>) {
+  if (authTime(jwt) < Date.now() / 1000 - recentAuthSeconds) throw new SafeError('REAUTH_REQUIRED');
+}
+
 export function makeUsersHandler(config: UsersServerConfig, fetcher: typeof fetch = fetch) {
   return async function handle(request: Request): Promise<Response> {
     const reference = crypto.randomUUID();
@@ -226,9 +231,7 @@ export function makeUsersHandler(config: UsersServerConfig, fetcher: typeof fetc
           throw new SafeError('INVALID_INPUT');
         const bytes = new TextEncoder().encode(input.password).length;
         if (input.password.trim().length < 12 || bytes > 72) throw new SafeError('WEAK_PASSWORD');
-        const signedIn = authTime(jwt);
-        if (signedIn < Date.now() / 1000 - recentAuthSeconds)
-          throw new SafeError('REAUTH_REQUIRED');
+        requireRecentSignIn(jwt);
         await updateUser(actor, { password: input.password });
         await serviceRpc('workstel_user_admin_flag', { p_user_id: actor, p_must_change: false });
         await audit(actor, operation, 'success');
@@ -250,6 +253,7 @@ export function makeUsersHandler(config: UsersServerConfig, fetcher: typeof fetc
         await audit(null, operation, 'denied').catch(() => undefined);
         throw new SafeError('ACCESS_DENIED');
       }
+      requireRecentSignIn(jwt);
 
       if (operation === 'create') {
         const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';

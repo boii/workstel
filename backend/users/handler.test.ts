@@ -169,6 +169,40 @@ test('SEC-23: only a password or Google sign-in counts as recent', async () => {
   assert.equal((await google.handle(change(token(staff, 30, 'oauth')))).status, 200);
 });
 
+test('SEC-23: developers change accounts only after a recent sign-in', async () => {
+  const actions: [string, unknown][] = [
+    ['create', { email: 'new@example.com', name: 'New Staff' }],
+    ['reset-password', { userId: staff }],
+    ['block', { userId: staff }],
+    ['unblock', { userId: staff }],
+  ];
+  const signedIn = (operation: string, body: unknown, authorization: string, sub = developer) =>
+    new Request(request(operation, body, sub), {
+      headers: {
+        origin: config.frontendOrigin,
+        authorization: 'Bearer ' + authorization,
+        'content-type': 'application/json',
+      },
+    });
+  for (const [operation, body] of actions) {
+    for (const old of [token(developer, 660), token(developer, 3600, 'password', ['totp'])]) {
+      const api = backend({ actor: developer, developer: true });
+      const refused = await api.handle(signedIn(operation, body, old));
+      assert.equal(refused.status, 401, operation);
+      assert.equal((await refused.json()).error.code, 'REAUTH_REQUIRED', operation);
+      assert.ok(!api.calls.some((c) => c.url.includes('/auth/v1/admin/')), operation);
+    }
+    for (const recent of [token(developer, 540), token(developer, 30, 'oauth')]) {
+      const api = backend({ actor: developer, developer: true });
+      assert.equal((await api.handle(signedIn(operation, body, recent))).status, 200, operation);
+    }
+    // Someone who is not a developer is refused, not asked to sign in again.
+    const other = backend({ actor: staff, developer: false });
+    const denied = await other.handle(signedIn(operation, body, token(staff, 3600), staff));
+    assert.equal((await denied.json()).error.code, 'ACCESS_DENIED', operation);
+  }
+});
+
 test('foreign origins, wrong methods and unknown operations fail closed', async () => {
   const api = backend({ actor: developer, developer: true });
   const foreign = await api.handle(

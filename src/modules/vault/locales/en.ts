@@ -26,6 +26,7 @@ export default {
   verifyIdentity: 'Verify identity',
   rateLimited: 'Too many requests. Try again in a minute.',
   secretError: "The password service didn't confirm this. Refresh and try again.",
+  signedOut: 'Your session has ended. Sign in again.',
   noPassword: 'No password stored yet.',
   revealHint: 'Hides after 30 seconds, or when you close this dialog or leave the tab.',
   hidePassword: 'Hide password',

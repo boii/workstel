@@ -20,6 +20,7 @@ import UserDialog from './user-dialog.vue';
 import { emailPattern, isDisplayName, userErrorKey } from './user-errors';
 
 const props = defineProps<{ demo: boolean; selfEmail: string }>();
+const emit = defineEmits<{ signOut: [] }>();
 const api: UsersApi = props.demo ? createDemoUsersApi() : createLiveUsersApi();
 const directory = ref<UserDirectory>({ users: [], departments: [], modules: [] });
 const loading = ref(true);
@@ -148,8 +149,11 @@ async function changed(message: MessageKey) {
   notice.value = t(message);
   await load();
 }
+// Account changes need a recent sign-in; this asks for one.
+const reauthOpen = ref(false);
 function failed(message: MessageKey) {
-  notice.value = t(message);
+  if (message === 'reauthRequired') reauthOpen.value = true;
+  else notice.value = t(message);
   void load();
 }
 
@@ -227,7 +231,9 @@ async function create() {
     // Open the new account so access can be assigned right away.
     selectedId.value = created.userId;
   } catch (error) {
-    createFailure.value = t(userErrorKey(error));
+    const message = userErrorKey(error);
+    if (message === 'reauthRequired') reauthOpen.value = true;
+    else createFailure.value = t(message);
   } finally {
     creating.value = false;
   }
@@ -479,6 +485,14 @@ function forgetPassword() {
     :password="passwordValue"
     @closed="forgetPassword"
   />
+  <ModuleDialog
+    v-model="reauthOpen"
+    :title="t('signInAgain')"
+    :confirm-label="t('signInAgain')"
+    @confirm="emit('signOut')"
+  >
+    <p>{{ t('reauthRequired') }}</p>
+  </ModuleDialog>
   <UndoSnackbar
     :message="notice"
     :undo="null"

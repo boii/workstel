@@ -303,7 +303,8 @@ export const english = {
   passwordRules: 'At least 12 characters.',
   passwordMismatchShell: 'Passwords do not match.',
   passwordWeak: 'Use at least 12 characters (up to 72 bytes).',
-  passwordReauth: 'For security, sign in again, then change your password.',
+  reauthRequired:
+    'Your last sign-in was more than 10 minutes ago. For security, sign in again, then retry.',
   passwordChanged: 'Password changed.',
   savePassword: 'Save password',
   passwordSetting: 'Password',
@@ -632,7 +633,8 @@ export const indonesian: Record<MessageKey, string> = {
   passwordRules: 'Minimal 12 karakter.',
   passwordMismatchShell: 'Password tidak sama.',
   passwordWeak: 'Gunakan minimal 12 karakter (maks. 72 byte).',
-  passwordReauth: 'Demi keamanan, login ulang dulu, lalu ganti password Anda.',
+  reauthRequired:
+    'Login terakhir Anda sudah lebih dari 10 menit. Demi keamanan, login ulang, lalu coba lagi.',
   passwordChanged: 'Password berhasil diganti.',
   savePassword: 'Simpan password',
   passwordSetting: 'Password',

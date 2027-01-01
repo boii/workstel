@@ -1,3 +1,5 @@
 node_modules/
 dist/
 package-lock.json
+# Kept exactly as the server runs it (SEC-24).
+infra/envoy-auth-allowlist.yaml

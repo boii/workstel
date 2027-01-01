@@ -49,7 +49,9 @@ function errorMessage(error: unknown) {
             ? messages.value.rateLimited
             : code === 'SECRET_UNAVAILABLE'
               ? messages.value.noPassword
-              : messages.value.secretError;
+              : code === 'UNAUTHENTICATED'
+                ? messages.value.signedOut
+                : messages.value.secretError;
 }
 async function inspect() {
   loading.value = true;

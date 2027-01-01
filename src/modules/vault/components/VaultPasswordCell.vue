@@ -86,9 +86,11 @@ async function act(action: 'reveal' | 'copy') {
             ? messages.value.rateLimited
             : code === 'SECRET_UNAVAILABLE'
               ? messages.value.noPassword
-              : error instanceof SecretOperationError
-                ? messages.value.secretError
-                : messages.value.copyFailed;
+              : code === 'UNAUTHENTICATED'
+                ? messages.value.signedOut
+                : error instanceof SecretOperationError
+                  ? messages.value.secretError
+                  : messages.value.copyFailed;
   } finally {
     if (current === generation) busy.value = false;
   }

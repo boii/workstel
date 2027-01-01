@@ -1,0 +1,80 @@
+# Auth paths that the gateway passes (SEC-24). Install and check: docs/DEPLOYMENT.md,
+# "Gateway paths for sign-in". The text from BEGIN to END is what the server runs.
+# BEGIN workstel-auth-allowlist (must be the FIRST entries under routes:)
+- name: auth-v1-allow-token
+  match:
+    path: /auth/v1/token
+    headers:
+      - name: ":method"
+        string_match: {safe_regex: {regex: "POST|OPTIONS"}}
+      - name: ":path"
+        string_match: {safe_regex: {regex: '/auth/v1/token\?grant_type=(password|pkce|refresh_token)'}}
+  route: {cluster: auth, prefix_rewrite: /token, timeout: 0s}
+  request_headers_to_remove: [authorization]
+  request_headers_to_add: &auth_prefix
+    - header: {key: X-Forwarded-Prefix, value: /auth/v1/}
+      append_action: ADD_IF_ABSENT
+  typed_per_filter_config: &auth_apikey
+    envoy.filters.http.basic_auth:
+      '@type': type.googleapis.com/envoy.config.route.v3.FilterConfig
+      disabled: true
+- name: auth-v1-allow-logout
+  match:
+    path: /auth/v1/logout
+    headers:
+      - name: ":method"
+        string_match: {safe_regex: {regex: "POST|OPTIONS"}}
+  route: {cluster: auth, prefix_rewrite: /logout, timeout: 0s}
+  request_headers_to_add: *auth_prefix
+  typed_per_filter_config: *auth_apikey
+- name: auth-v1-allow-read
+  match:
+    safe_regex: {regex: "/auth/v1/(user|settings|health)"}
+    headers:
+      - name: ":method"
+        string_match: {safe_regex: {regex: "GET|OPTIONS"}}
+  route:
+    cluster: auth
+    regex_rewrite: {pattern: {regex: "^/auth/v1/"}, substitution: "/"}
+    timeout: 0s
+  request_headers_to_add: *auth_prefix
+  typed_per_filter_config: *auth_apikey
+- name: auth-v1-allow-admin-users
+  match:
+    safe_regex: {regex: "/auth/v1/admin/users(/[0-9a-fA-F-]+)?"}
+    headers:
+      - name: ":method"
+        string_match: {safe_regex: {regex: "GET|POST|PUT|DELETE|OPTIONS"}}
+  route:
+    cluster: auth
+    regex_rewrite: {pattern: {regex: "^/auth/v1/"}, substitution: "/"}
+    timeout: 0s
+  request_headers_to_add: *auth_prefix
+  typed_per_filter_config: *auth_apikey
+- name: auth-v1-allow-open
+  match:
+    safe_regex: {regex: '/auth/v1/(authorize|callback|\.well-known/jwks\.json)'}
+    headers:
+      - name: ":method"
+        string_match: {safe_regex: {regex: "GET|OPTIONS"}}
+  route:
+    cluster: auth
+    regex_rewrite: {pattern: {regex: "^/auth/v1/"}, substitution: "/"}
+    timeout: 0s
+  request_headers_to_add: *auth_prefix
+  typed_per_filter_config: &auth_open
+    envoy.filters.http.basic_auth:
+      '@type': type.googleapis.com/envoy.config.route.v3.FilterConfig
+      disabled: true
+    envoy.filters.http.rbac:
+      '@type': type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBACPerRoute
+- name: auth-v1-deny-rest
+  match: {path_separated_prefix: /auth/v1}
+  direct_response:
+    status: 403
+    body: {inline_string: '{"message":"Forbidden"}'}
+  response_headers_to_add:
+    - header: {key: Content-Type, value: application/json}
+      append_action: OVERWRITE_IF_EXISTS_OR_ADD
+  typed_per_filter_config: *auth_open
+# END workstel-auth-allowlist

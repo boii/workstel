@@ -55,7 +55,12 @@ function token(overrides: Record<string, unknown> = {}) {
   );
 }
 function fixture(
-  options: { finishFailure?: string; prepareFailure?: string; authStatus?: number } = {},
+  options: {
+    finishFailure?: string;
+    prepareFailure?: string;
+    authStatus?: number;
+    prepareStatus?: number;
+  } = {},
 ) {
   const calls: { url: string; body: Record<string, unknown>; init: RequestInit }[] = [];
   const fetcher = (async (url: unknown, init: RequestInit = {}) => {
@@ -71,7 +76,8 @@ function fixture(
       data = { data: [{ hotelId: hotel }], meta: { vaultPolicy: 'private-v1' } };
     else if (path.endsWith('/vault_secret_service_status'))
       data = { data: { schema: 'aesgcm-v1' } };
-    else if (path.endsWith('/vault_secret_prepare'))
+    else if (path.endsWith('/vault_secret_prepare')) {
+      status = options.prepareStatus ?? 200;
       data = options.prepareFailure
         ? { error: options.prepareFailure }
         : {
@@ -84,7 +90,7 @@ function fixture(
               ciphertext: await encrypted,
             },
           };
-    else if (path.endsWith('/vault_secret_commit'))
+    } else if (path.endsWith('/vault_secret_commit'))
       data = { data: { version: 2, accountVersion: 2 } };
     else if (path.endsWith('/vault_secret_finish_reveal')) {
       data = options.finishFailure
@@ -132,6 +138,19 @@ test('Auth must validate identity before decoded claims are used', async () => {
   const spoof = fixture();
   assert.equal((await spoof.handler(request('reveal', {}, token({ sub: account })))).status, 401);
   assert.equal(spoof.calls.length, 1);
+});
+test('a token that Auth refuses is a sign-in problem; a refused database call is not', async () => {
+  for (const authStatus of [401, 403]) {
+    const f = fixture({ authStatus });
+    const result = await f.handler(request('reveal'));
+    assert.equal(result.status, 401);
+    assert.equal((await result.json()).error.code, 'UNAUTHENTICATED');
+    assert.equal(f.calls.length, 1);
+  }
+  const f = fixture({ prepareStatus: 403 });
+  const result = await f.handler(request('reveal'));
+  assert.equal(result.status, 503);
+  assert.equal((await result.json()).error.code, 'SERVICE_UNAVAILABLE');
 });
 test('refresh timestamps do not replace original authentication and expired step-up never reaches secret release', async () => {
   const f = fixture({ prepareFailure: 'REAUTH_REQUIRED' });
