@@ -77,17 +77,21 @@ async function load() {
 }
 // Sharing and transferring need a recent sign-in. Ask for it, then run the same change again.
 const verify = ref(false);
-let waiting: (() => void) | undefined;
-function needsSignIn(error: unknown, again: () => void) {
-  if (!(error instanceof Error) || error.message !== 'REAUTH_REQUIRED') return false;
+let waiting: (() => Promise<void>) | undefined;
+let repeating = false;
+function needsSignIn(error: unknown, again: () => Promise<void>) {
+  // Refused right after a new sign-in: show the error instead of asking without end.
+  if (repeating || !(error instanceof Error) || error.message !== 'REAUTH_REQUIRED') return false;
   waiting = again;
   verify.value = true;
   return true;
 }
-function verified() {
+async function verified() {
   const again = waiting;
   waiting = undefined;
-  again?.();
+  repeating = true;
+  await again?.();
+  repeating = false;
 }
 watch(verify, (shown) => {
   if (shown || !waiting) return;
@@ -112,7 +116,7 @@ async function change(recipient: string, action: 'grant' | 'revoke') {
     await load();
     emit('changed');
   } catch (error) {
-    if (!disposed && !needsSignIn(error, () => void change(recipient, action)))
+    if (!disposed && !needsSignIn(error, () => change(recipient, action)))
       failure.value =
         error instanceof Error && error.message === 'VERSION_CONFLICT'
           ? messages.value.conflict
@@ -137,7 +141,7 @@ async function shareDepartment(departmentId: string, shared: boolean) {
     await load();
     emit('changed');
   } catch (error) {
-    if (!disposed && !needsSignIn(error, () => void shareDepartment(departmentId, shared)))
+    if (!disposed && !needsSignIn(error, () => shareDepartment(departmentId, shared)))
       failure.value =
         error instanceof Error && error.message === 'VERSION_CONFLICT'
           ? messages.value.conflict
@@ -164,7 +168,7 @@ async function transfer() {
     emit('transferred');
     open.value = false;
   } catch (error) {
-    if (!disposed && !needsSignIn(error, () => void transfer()))
+    if (!disposed && !needsSignIn(error, transfer))
       failure.value =
         error instanceof Error && error.message === 'VERSION_CONFLICT'
           ? messages.value.conflict

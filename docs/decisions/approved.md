@@ -86,4 +86,4 @@ The owner approved asking for a recent sign-in before every change that gives so
 - **Ten minutes.** Department access, module levels, the developer role, Vault transfers and Vault shares need a password or Google sign-in from the last 10 minutes. The database checks it, so it also holds outside the app.
 - **Taking access away.** Removing a Vault share works with an older sign-in. Users changes rights in both directions through the same functions, so there it always asks.
 - **Staff who use Google** sign out and back in first. There is no shorter way yet.
-- **Not included:** switching a module on or off. It changes availability and gives nobody rights.
+- **Not included:** switching a module on or off. It changes availability and gives nobody rights. Linking a casual worker's account for self check-in is not included either: it opens only that worker's own attendance.

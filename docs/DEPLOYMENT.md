@@ -685,5 +685,5 @@ Migration `202701010002_access_recent_sign_in.sql` replaces seven functions and 
 
 - **Order:** the frontend first, then the migration. In the other order the Vault sharing dialog shows a general error instead of asking for the password, until the page is reloaded.
 - **Check before applying it:** the helper reads the sign-in time from `request.jwt.claims`, which PostgREST sets for each request. If the installed PostgREST does not set it, every change above is refused.
-- **Check after applying it:** the ledger holds `202701010002` once, the seven functions kept their owner and execute rights, and `anon`, `authenticated` and `service_role` cannot run the helper.
+- **Check after applying it:** the ledger holds `202701010002` once, the seven functions kept their owner and execute rights, and `anon`, `authenticated` and `service_role` cannot run the helper. Then a developer who has just signed in changes one right in Users and changes it back. If Users still asks to sign in again, run the rollback.
 - **Rollback:** run `infra/rollback-access-recent-sign-in.sql`. The newer frontend also works without the migration. The file restores the earlier functions with their rights and removes the ledger row, so the migration can be applied again (tested in `supabase/tests/recent-sign-in.test.ts`).
