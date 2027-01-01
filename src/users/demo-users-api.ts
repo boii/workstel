@@ -34,8 +34,8 @@ export function createDemoUsersApi(): UsersApi {
       departmentId: d.id,
       enabled: true,
       canRead: true,
-      canWrite: index === 0,
-      canArchive: index === 0,
+      canWrite: index < 2,
+      canArchive: index < 2,
       canAudit: index === 0,
     })),
     moduleGrants:
@@ -70,7 +70,15 @@ export function createDemoUsersApi(): UsersApi {
       return {
         users: structuredClone(users),
         departments: structuredClone(departments),
-        modules: ['bin-card', 'vehicle'],
+        modules: [
+          'ac-care',
+          'bin-card',
+          'casual-attendance',
+          'documents',
+          'room-turnaround',
+          'sales-crm',
+          'vehicle',
+        ],
       };
     },
     async setMembership(userId, departmentId, input) {

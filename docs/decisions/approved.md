@@ -50,3 +50,16 @@ The owner followed the proposals for the three remaining open decisions.
 - **D-01 Touch size of text links.** A text link that is the only way to open something has a 44px touch area; a link inside a sentence, or one that repeats a button in the same row, has at least 24px. Reason: staff mis-tap small links on phones. Applied with one addition: 24px is also enough when a 44px control in the record's details opens the same thing, which keeps the website line in the Vault list compact. The owner was told about this addition before allowing the merge.
 - **D-02 Secondary heading actions on phones.** A phone shows at most two; more go into one `ActionMenu`. Reason: the list starts higher on the screen. The cost is one more tap for the actions in the menu.
 - **D-03 Module names in Indonesian.** The present mix of English and Indonesian names stays. Reason: no sign that staff are more used to translated names; ask the owner again if there is.
+
+## Three access roles — 1 January 2027
+
+Rules: MOD-26, MOD-32, SEC-22, TXT-06.
+
+The owner asked for roles that are easier to give, without over-engineering, and chose hotel names for them. Before this, a developer set a level for every module in every department.
+
+- **Roles.** Viewer, Staff and Supervisor (Indonesian: Pemantau, Staf, Supervisor) are the names of the levels the server already stores: read, write and manage. A user gets one role per department and the modules they use there. Rights can still be set per module; a department whose modules differ shows "Custom".
+- **No server change.** A role is not stored. It is read back from the rights, and the server keeps checking those. Existing rights stay as they are until a developer chooses a role.
+- **Password Vault.** Viewer reads; Staff and Supervisor also edit and archive their own accounts. Viewing Vault activity stays a separate right that no role grants. Accounts stay private to their owner.
+- **Developer** stays a separate right and is not one of the roles.
+- **Hidden without the right.** Password Vault is shown only to staff who may read it or view its activity.
+- **Not built:** a role editor, approval steps for access requests, and department heads who manage users.

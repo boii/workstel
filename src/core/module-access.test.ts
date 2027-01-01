@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canUseModule, noModuleAccess, parseModuleAccess } from './module-access';
+import { canUseModule, canUseVault, noModuleAccess, parseModuleAccess } from './module-access';
 
 const row = {
   moduleId: 'vehicle',
@@ -48,4 +48,12 @@ test('only an explicit server flag marks a platform developer', () => {
     parseModuleAccess({ ...base, meta: { ...base.meta, platformAdmin: true } }).platformAdmin,
     true,
   );
+});
+
+test('Vault opens only with a read or activity right in some department', () => {
+  const none = { canRead: false, canAudit: false };
+  assert.equal(canUseVault([]), false);
+  assert.equal(canUseVault([none]), false);
+  assert.equal(canUseVault([none, { ...none, canRead: true }]), true);
+  assert.equal(canUseVault([{ ...none, canAudit: true }]), true);
 });

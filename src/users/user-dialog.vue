@@ -5,10 +5,18 @@ import ModuleDialog from '../shared/module-dialog.vue';
 import { t, translate } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { modules as registry } from '../modules/registry';
-import { moduleLevels } from './users-api';
+import {
+  membershipOf,
+  moduleLevel,
+  roleChange,
+  storedRole,
+  vaultFlags,
+  vaultId,
+} from './access-roles';
+import type { AccessRole } from './access-roles';
 import type {
   DepartmentRef,
-  Membership,
+  MembershipInput,
   ModuleLevel,
   OwnedVaultAccount,
   UserRecord,
@@ -43,11 +51,17 @@ const saved = ref(false);
 const status = computed(() =>
   t(pending.value.size ? 'userSaving' : saved.value ? 'userAllSaved' : 'userAutosave'),
 );
-const confirm = ref<'block' | 'reset' | 'vault' | null>(null);
+const confirm = ref<'block' | 'reset' | 'vault' | 'role' | null>(null);
 // Vault offboarding: what the user owns, and where it should go.
 const owned = ref<OwnedVaultAccount[] | null>(null);
 const vaultTarget = ref<string | null>(null);
 const vaultResult = ref<VaultTransferResult | null>(null);
+// Without a module there are no rights to read the role from, and Vault alone is the same for
+// Staff and Supervisor, so the choice is remembered here until a module carries it.
+const chosen = ref<Record<string, ModuleLevel>>({});
+// Departments whose rights are being set per module.
+const detailed = ref(new Set<string>());
+const pendingRole = ref<{ department: DepartmentRef; role: ModuleLevel } | null>(null);
 async function loadOwned() {
   owned.value = null;
   vaultResult.value = null;
@@ -67,6 +81,8 @@ watch(
   ([isOpen]) => {
     if (isOpen) void loadOwned();
     saved.value = false;
+    chosen.value = {};
+    detailed.value = new Set();
   },
   { immediate: true },
 );
@@ -92,40 +108,45 @@ async function transferVault() {
 }
 const isSelf = computed(() => props.user?.id === props.selfId);
 const multiHotel = computed(() => new Set(props.departments.map((d) => d.hotelId)).size > 1);
-const levelKeys: Record<ModuleLevel, MessageKey> = {
+const roleKeys: Record<AccessRole, MessageKey> = {
   none: 'levelNone',
   read: 'levelRead',
   write: 'levelWrite',
   manage: 'levelManage',
+  custom: 'levelCustom',
 };
-const levelItems = computed(() =>
-  moduleLevels.map((level) => ({ value: level, title: t(levelKeys[level]) })),
-);
-const vaultFlags: [keyof Omit<Membership, 'departmentId' | 'enabled'>, MessageKey][] = [
-  ['canRead', 'permRead'],
-  ['canWrite', 'permWrite'],
-  ['canArchive', 'permArchive'],
-  ['canAudit', 'permAudit'],
-];
+const roleItems = (roles: AccessRole[]) =>
+  roles.map((role) => ({ value: role, title: t(roleKeys[role]) }));
+const accessModules = computed(() => [vaultId, ...props.modules]);
 const moduleTitle = (id: string) => translate(registry.find((m) => m.id === id)?.title ?? id);
-function membership(departmentId: string): Membership {
-  return (
-    props.user?.memberships.find((m) => m.departmentId === departmentId) ?? {
-      departmentId,
-      enabled: false,
-      canRead: false,
-      canWrite: false,
-      canArchive: false,
-      canAudit: false,
-    }
-  );
+const level = (departmentId: string, moduleId: string) =>
+  moduleLevel(props.user, departmentId, moduleId);
+const isMember = (departmentId: string) => membershipOf(props.user, departmentId).enabled;
+function role(departmentId: string): AccessRole {
+  const stored = storedRole(props.user, departmentId);
+  const open =
+    stored === 'custom' || props.modules.some((id) => level(departmentId, id) !== 'none');
+  return open ? stored : (chosen.value[departmentId] ?? stored);
 }
-function level(departmentId: string, moduleId: string): ModuleLevel {
-  return (
-    props.user?.moduleGrants.find((g) => g.departmentId === departmentId && g.moduleId === moduleId)
-      ?.level ?? 'none'
-  );
-}
+const showsDetail = (departmentId: string) =>
+  role(departmentId) === 'custom' || detailed.value.has(departmentId);
+// "Custom" is offered only where it already is the stored state, never as a choice to make.
+const departmentRoles = (departmentId: string) =>
+  roleItems([
+    'none',
+    'read',
+    'write',
+    'manage',
+    ...(storedRole(props.user, departmentId) === 'custom' ? (['custom'] as const) : []),
+  ]);
+const moduleRoles = (departmentId: string, moduleId: string) =>
+  roleItems([
+    'none',
+    'read',
+    'write',
+    ...(moduleId === vaultId ? [] : (['manage'] as const)),
+    ...(level(departmentId, moduleId) === 'custom' ? (['custom'] as const) : []),
+  ]);
 
 async function run(action: () => Promise<void>) {
   if (busy.value || !props.user) return;
@@ -156,30 +177,69 @@ async function save(key: string, action: () => Promise<void>) {
   }
 }
 const locked = (key: string) => busy.value || pending.value.has(key);
-function setMember(departmentId: string, enabled: boolean) {
-  const current = membership(departmentId);
-  // A new membership starts read-only for Vault; developers widen it explicitly.
-  const fresh = !props.user?.memberships.some((m) => m.departmentId === departmentId);
+async function saveRole(departmentId: string, value: AccessRole) {
+  const user = props.user!;
+  const { levels, membership } = roleChange(user, departmentId, value);
+  for (const change of levels)
+    await props.api.setModuleLevel(user.id, departmentId, change.moduleId, change.level);
+  await props.api.setMembership(user.id, departmentId, membership);
+}
+function applyRole(departmentId: string, value: AccessRole) {
+  if (value !== 'none' && value !== 'custom') {
+    chosen.value = { ...chosen.value, [departmentId]: value };
+    toggleDetail(departmentId, false);
+  }
+  void save(departmentId, () => saveRole(departmentId, value));
+}
+function setRole(department: DepartmentRef, value: AccessRole) {
+  const current = isMember(department.id) ? role(department.id) : 'none';
+  if (value === current) return;
+  // One role over rights that differ per module cannot be undone, so it asks first.
+  if (value !== 'none' && value !== 'custom' && role(department.id) === 'custom') {
+    pendingRole.value = { department, role: value };
+    confirm.value = 'role';
+    return;
+  }
+  applyRole(department.id, value);
+}
+function toggleDetail(departmentId: string, open: boolean) {
+  const next = new Set(detailed.value);
+  if (open) next.add(departmentId);
+  else next.delete(departmentId);
+  detailed.value = next;
+}
+function setVault(departmentId: string, flags: Omit<MembershipInput, 'enabled'>) {
+  const { enabled } = membershipOf(props.user, departmentId);
+  return props.api.setMembership(props.user!.id, departmentId, { enabled, ...flags });
+}
+function saveLevel(departmentId: string, moduleId: string, value: ModuleLevel) {
   void save(departmentId, () =>
-    props.api.setMembership(props.user!.id, departmentId, {
-      enabled,
-      canRead: fresh ? true : current.canRead,
-      canWrite: current.canWrite,
-      canArchive: current.canArchive,
-      canAudit: current.canAudit,
-    }),
+    moduleId === vaultId
+      ? setVault(departmentId, vaultFlags(value, membershipOf(props.user, departmentId).canAudit))
+      : props.api.setModuleLevel(props.user!.id, departmentId, moduleId, value),
   );
 }
-function setFlag(departmentId: string, flag: (typeof vaultFlags)[number][0], value: boolean) {
-  const { enabled, canRead, canWrite, canArchive, canAudit } = membership(departmentId);
-  const current = { enabled, canRead, canWrite, canArchive, canAudit };
-  void save(departmentId, () =>
-    props.api.setMembership(props.user!.id, departmentId, { ...current, [flag]: value }),
-  );
+// A selected module gets the department's role.
+function setModule(departmentId: string, moduleId: string, selected: boolean) {
+  const current = role(departmentId);
+  if (current === 'custom' || current === 'none') return;
+  chosen.value = { ...chosen.value, [departmentId]: current };
+  saveLevel(departmentId, moduleId, selected ? current : 'none');
 }
-function setLevel(departmentId: string, moduleId: string, value: ModuleLevel) {
+function setLevel(departmentId: string, moduleId: string, value: AccessRole) {
+  if (value === 'custom') return;
+  // Keeps the per-module view open when the rights happen to become equal.
+  toggleDetail(departmentId, true);
+  chosen.value = Object.fromEntries(
+    Object.entries(chosen.value).filter(([id]) => id !== departmentId),
+  );
+  saveLevel(departmentId, moduleId, value);
+}
+function setVaultActivity(departmentId: string, value: boolean) {
+  toggleDetail(departmentId, true);
+  const { canRead, canWrite, canArchive } = membershipOf(props.user, departmentId);
   void save(departmentId, () =>
-    props.api.setModuleLevel(props.user!.id, departmentId, moduleId, value),
+    setVault(departmentId, { canRead, canWrite, canArchive, canAudit: value }),
   );
 }
 function setDeveloper(value: boolean) {
@@ -198,6 +258,10 @@ async function confirmAction() {
     await transferVault();
     return;
   }
+  if (action === 'role') {
+    if (pendingRole.value) applyRole(pendingRole.value.department.id, pendingRole.value.role);
+    return;
+  }
   if (action === 'block') {
     await run(() => props.api.setBlocked(user.id, !user.blocked));
     return;
@@ -213,6 +277,39 @@ async function confirmAction() {
     busy.value = false;
   }
 }
+const confirmText = computed(() => {
+  const texts: Record<
+    NonNullable<typeof confirm.value>,
+    { title: MessageKey; body: MessageKey; action: MessageKey }
+  > = {
+    block: {
+      title: 'userConfirmBlockTitle',
+      body: 'userConfirmBlockBody',
+      action: 'userBlock',
+    },
+    reset: {
+      title: 'userConfirmResetTitle',
+      body: 'userConfirmResetBody',
+      action: 'userResetPassword',
+    },
+    vault: {
+      title: 'userVaultConfirmTitle',
+      body: 'userVaultConfirmBody',
+      action: 'userVaultTransfer',
+    },
+    role: {
+      title: 'userRoleConfirmTitle',
+      body: 'userRoleConfirmBody',
+      action: 'userRoleConfirm',
+    },
+  };
+  return texts[confirm.value ?? 'reset'];
+});
+const confirmSubject = computed(() =>
+  confirm.value === 'role' && pendingRole.value
+    ? pendingRole.value.department.name + ': ' + t(roleKeys[pendingRole.value.role])
+    : (props.user?.email ?? ''),
+);
 </script>
 <template>
   <ModuleDialog
@@ -229,62 +326,110 @@ async function confirmAction() {
         aria-labelledby="user-departments"
       >
         <h3 id="user-departments">{{ t('userDepartmentAccess') }}</h3>
+        <p class="user-note user-role-hint">{{ t('userRoleHint') }}</p>
         <ul class="user-departments">
           <li
             v-for="department in departments"
             :key="department.id"
-            :class="{ 'user-department--off': !membership(department.id).enabled }"
+            :class="{ 'user-department--off': !isMember(department.id) }"
           >
             <div class="user-department-head">
               <strong :id="'dept-' + department.id">
                 {{ department.name }}
                 <small v-if="multiHotel">{{ department.hotelName }}</small>
               </strong>
-              <v-switch
-                :model-value="membership(department.id).enabled"
+              <v-select
+                :model-value="isMember(department.id) ? role(department.id) : 'none'"
+                :items="departmentRoles(department.id)"
+                :label="t('userRole')"
+                :aria-label="t('userRole') + ' — ' + department.name"
                 :disabled="locked(department.id)"
                 :loading="pending.has(department.id) ? 'primary' : false"
-                color="primary"
-                inset
                 hide-details
-                density="compact"
-                :label="t('userMember')"
-                @update:model-value="(value) => setMember(department.id, !!value)"
+                class="user-department-role"
+                @update:model-value="(value) => setRole(department, value)"
               />
             </div>
             <div
-              v-if="membership(department.id).enabled"
+              v-if="isMember(department.id)"
               class="user-department-body"
+              role="group"
+              :aria-label="t('modulesTitle') + ' — ' + department.name"
             >
-              <div
-                class="user-vault"
-                role="group"
-                :aria-label="t('userVault') + ' — ' + department.name"
-              >
-                <span class="user-label">{{ t('userVault') }}</span>
+              <template v-if="showsDetail(department.id)">
+                <p
+                  v-if="role(department.id) === 'custom'"
+                  class="user-note"
+                >
+                  {{ t('userCustomHint') }}
+                </p>
+                <div class="user-modules">
+                  <v-select
+                    v-for="moduleId in accessModules"
+                    :key="moduleId"
+                    :model-value="level(department.id, moduleId)"
+                    :items="moduleRoles(department.id, moduleId)"
+                    :label="moduleTitle(moduleId)"
+                    :disabled="locked(department.id)"
+                    hide-details
+                    @update:model-value="(value) => setLevel(department.id, moduleId, value)"
+                  />
+                </div>
                 <v-checkbox
-                  v-for="[flag, key] in vaultFlags"
-                  :key="flag"
-                  :model-value="membership(department.id)[flag]"
-                  :label="t(key)"
+                  v-if="level(department.id, vaultId) !== 'none'"
+                  :model-value="membershipOf(user, department.id).canAudit"
+                  :label="t('userVaultActivity')"
                   :disabled="locked(department.id)"
                   color="primary"
                   density="compact"
                   hide-details
-                  @update:model-value="(value) => setFlag(department.id, flag, !!value)"
+                  @update:model-value="(value) => setVaultActivity(department.id, !!value)"
                 />
-              </div>
-              <div class="user-modules">
-                <v-select
-                  v-for="moduleId in modules"
-                  :key="moduleId"
-                  :model-value="level(department.id, moduleId)"
-                  :items="levelItems"
-                  :label="moduleTitle(moduleId)"
-                  :disabled="locked(department.id)"
-                  @update:model-value="(value) => setLevel(department.id, moduleId, value)"
-                />
-              </div>
+              </template>
+              <template v-else>
+                <div class="user-modules">
+                  <v-checkbox
+                    v-for="moduleId in accessModules"
+                    :key="moduleId"
+                    :model-value="level(department.id, moduleId) !== 'none'"
+                    :label="moduleTitle(moduleId)"
+                    :disabled="locked(department.id)"
+                    color="primary"
+                    density="compact"
+                    hide-details
+                    @update:model-value="(value) => setModule(department.id, moduleId, !!value)"
+                  />
+                </div>
+                <p
+                  v-if="accessModules.every((id) => level(department.id, id) === 'none')"
+                  class="user-note"
+                >
+                  {{ t('userModulesNone') }}
+                </p>
+                <p
+                  v-if="membershipOf(user, department.id).canAudit"
+                  class="user-note"
+                >
+                  {{ t('userVaultActivity') }}
+                </p>
+              </template>
+              <v-btn
+                v-if="role(department.id) !== 'custom'"
+                variant="text"
+                color="primary"
+                class="user-detail-toggle"
+                :prepend-icon="showsDetail(department.id) ? 'mdi-chevron-up' : 'mdi-tune-variant'"
+                :aria-expanded="showsDetail(department.id)"
+                :aria-label="
+                  t(showsDetail(department.id) ? 'userAccessDetailClose' : 'userAccessDetail') +
+                  ' — ' +
+                  department.name
+                "
+                @click="toggleDetail(department.id, !showsDetail(department.id))"
+                >{{
+                  t(showsDetail(department.id) ? 'userAccessDetailClose' : 'userAccessDetail')
+                }}</v-btn
+              >
             </div>
           </li>
         </ul>
@@ -294,7 +439,7 @@ async function confirmAction() {
         class="user-section"
         aria-labelledby="user-role"
       >
-        <h3 id="user-role">{{ t('userRole') }}</h3>
+        <h3 id="user-role">{{ t('userDeveloper') }}</h3>
         <div class="user-row">
           <div class="user-row-text">
             <strong>{{ t('userDeveloperRole') }}</strong>
@@ -413,39 +558,14 @@ async function confirmAction() {
     </template>
     <ModuleDialog
       :model-value="!!confirm"
-      :title="
-        t(
-          confirm === 'block'
-            ? 'userConfirmBlockTitle'
-            : confirm === 'vault'
-              ? 'userVaultConfirmTitle'
-              : 'userConfirmResetTitle',
-        )
-      "
-      :confirm-label="
-        t(
-          confirm === 'block'
-            ? 'userBlock'
-            : confirm === 'vault'
-              ? 'userVaultTransfer'
-              : 'userResetPassword',
-        )
-      "
+      :title="t(confirmText.title)"
+      :confirm-label="t(confirmText.action)"
       :destructive="confirm === 'block'"
       @update:model-value="confirm = null"
       @confirm="confirmAction"
     >
       <p>
-        <strong>{{ user?.email }}</strong> —
-        {{
-          t(
-            confirm === 'block'
-              ? 'userConfirmBlockBody'
-              : confirm === 'vault'
-                ? 'userVaultConfirmBody'
-                : 'userConfirmResetBody',
-          )
-        }}
+        <strong>{{ confirmSubject }}</strong> — {{ t(confirmText.body) }}
       </p>
       <p
         v-if="confirm === 'block' && owned && owned.length"
@@ -472,6 +592,9 @@ async function confirmAction() {
   align-items: center;
   justify-content: space-between;
   gap: var(--workstel-space-3);
+}
+.user-row > .v-switch {
+  flex: none;
 }
 .user-row-text {
   display: flex;
@@ -520,6 +643,8 @@ async function confirmAction() {
   min-height: var(--workstel-control-md);
 }
 .user-department-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--workstel-font-sm);
   font-weight: var(--workstel-weight-semibold);
 }
@@ -529,31 +654,33 @@ async function confirmAction() {
   font-weight: var(--workstel-weight-regular);
   color: var(--workstel-text-secondary);
 }
-.user-department-head .v-switch {
-  flex: 0 0 auto;
+.user-department-role {
+  flex: 0 0 180px;
 }
 .user-department-body {
   display: grid;
   gap: var(--workstel-space-2);
   margin-top: var(--workstel-space-2);
 }
-.user-vault {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--workstel-space-3);
-}
-.user-label {
-  font-size: var(--workstel-font-sm);
-  font-weight: var(--workstel-weight-semibold);
-  margin-right: var(--workstel-space-1);
-}
 .user-modules {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: var(--workstel-space-2);
 }
-.user-departments :deep(.v-label) {
+.user-modules:has(> .v-checkbox) {
+  row-gap: 0;
+}
+.user-department-body .user-note {
+  margin-top: 0;
+}
+.user-role-hint {
+  margin: 0 0 var(--workstel-space-2);
+}
+.user-detail-toggle {
+  justify-self: start;
+  padding-inline: var(--workstel-space-1) !important;
+}
+.user-departments :deep(.v-checkbox .v-label) {
   font-size: var(--workstel-font-sm);
 }
 .user-vault-count {
@@ -596,8 +723,20 @@ async function confirmAction() {
   .user-departments li {
     padding: var(--workstel-space-2) var(--workstel-space-2_5);
   }
-  .user-modules {
+  .user-modules:has(> .v-checkbox) {
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+  /* A long name keeps its own line; the role then takes the full width below it. */
+  .user-department-head {
+    flex-wrap: wrap;
+    row-gap: var(--workstel-space-1);
+  }
+  .user-department-head strong {
+    flex: 99 0 auto;
+    max-width: 100%;
+  }
+  .user-department-role {
+    flex: 1 0 164px;
   }
   .user-actions .v-btn,
   .user-vault-transfer .v-btn {

@@ -19,6 +19,7 @@ How to read these rules: [README.md](README.md).
 | Dashboard                     | Dashboard                           | Dasbor                      |
 | Password                      | Password                            | Kata sandi                  |
 | user                          | pengguna                            | user                        |
+| Viewer, Staff, Supervisor     | Pemantau, Staf, Supervisor          | Read/Record/Manage (roles)  |
 | Department, All departments   | Departemen, Semua departemen        |                             |
 | Add, Edit, Save + thing       | Tambah, Ubah, Simpan + benda        | Edit                        |
 | Cancel, Close                 | Batal, Tutup                        |                             |

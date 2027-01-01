@@ -7,11 +7,14 @@ import FilterGroup from '../shared/filter-group.vue';
 import ListRow from '../shared/list-row.vue';
 import OptionalFields from '../shared/optional-fields.vue';
 import UndoSnackbar from '../shared/undo-snackbar.vue';
-import { locale, t } from '../i18n';
+import '../shared/list-toolbar.css';
+import { modules as registry } from '../modules/registry';
+import { locale, t, translate } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { createDemoUsersApi, demoSelfId } from './demo-users-api';
 import { createLiveUsersApi } from './users-api';
 import type { UserDirectory, UserRecord, UsersApi } from './users-api';
+import { hasModule, vaultId } from './access-roles';
 import TemporaryPassword from './temporary-password.vue';
 import UserDialog from './user-dialog.vue';
 import { emailPattern, isDisplayName, userErrorKey } from './user-errors';
@@ -57,6 +60,7 @@ const selfId = computed(() =>
 type StatusFilter = 'all' | 'blocked' | 'developer' | 'temporary' | 'never';
 const status = ref<StatusFilter>('all');
 const department = ref('all');
+const module = ref('all');
 const statusItems = computed(() => [
   { value: 'all', title: t('userStatusAll') },
   { value: 'blocked', title: t('userBlocked') },
@@ -74,6 +78,13 @@ const departmentItems = computed(() => [
     title: multiHotel.value ? d.hotelName + ' · ' + d.name : d.name,
   })),
 ]);
+const moduleItems = computed(() => [
+  { value: 'all', title: t('allModules') },
+  ...[vaultId, ...directory.value.modules].map((id) => ({
+    value: id,
+    title: translate(registry.find((m) => m.id === id)?.title ?? id),
+  })),
+]);
 const matchesStatus: Record<StatusFilter, (user: UserRecord) => boolean> = {
   all: () => true,
   blocked: (user) => user.blocked,
@@ -88,17 +99,21 @@ const visible = computed(() => {
       (!query || user.email.toLowerCase().includes(query)) &&
       matchesStatus[status.value](user) &&
       (department.value === 'all' ||
-        user.memberships.some((m) => m.enabled && m.departmentId === department.value)),
+        user.memberships.some((m) => m.enabled && m.departmentId === department.value)) &&
+      // With both filters set, the module must be open in that same department.
+      (module.value === 'all' ||
+        hasModule(user, module.value, department.value === 'all' ? undefined : department.value)),
   );
 });
 // Filters other than search; on phones they share one Filters button.
 const filterCount = computed(
-  () => (status.value !== 'all' ? 1 : 0) + (department.value !== 'all' ? 1 : 0),
+  () => [status.value, department.value, module.value].filter((value) => value !== 'all').length,
 );
 const hasFilters = computed(() => !!search.value || filterCount.value > 0);
 function resetFilterGroup() {
   status.value = 'all';
   department.value = 'all';
+  module.value = 'all';
 }
 function resetFilters() {
   search.value = '';
@@ -258,10 +273,10 @@ function forgetPassword() {
       ></template
     >
     <template #toolbar>
-      <div class="users-toolbar">
+      <div class="list-toolbar">
         <v-text-field
           v-model="search"
-          class="users-search"
+          class="list-toolbar-search"
           :placeholder="t('usersSearch')"
           :aria-label="t('usersSearch')"
           prepend-inner-icon="mdi-magnify"
@@ -284,6 +299,11 @@ function forgetPassword() {
             v-model="department"
             :items="departmentItems"
             :label="t('userFilterDepartment')"
+          />
+          <v-select
+            v-model="module"
+            :items="moduleItems"
+            :label="t('userFilterModule')"
           />
         </FilterGroup>
       </div>
@@ -466,18 +486,6 @@ function forgetPassword() {
   />
 </template>
 <style scoped>
-.users-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 180px));
-  align-items: center;
-  gap: var(--workstel-space-2);
-}
-.users-toolbar:not(:has(> :nth-child(3))) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 180px);
-}
-.users-toolbar > * {
-  min-width: 0;
-}
 .users-badges {
   display: flex;
   flex-wrap: wrap;
@@ -499,12 +507,5 @@ function forgetPassword() {
   font-size: var(--workstel-font-sm);
   line-height: var(--workstel-leading-relaxed);
   color: var(--workstel-text-secondary);
-}
-@media (max-width: 680px) {
-  /* Search and the Filters button share one row. */
-  .users-toolbar,
-  .users-toolbar:not(:has(> :nth-child(3))) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
 }
 </style>

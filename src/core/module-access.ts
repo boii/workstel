@@ -70,6 +70,11 @@ export function parseModuleAccess(response: unknown): ModuleAccess {
   };
 }
 
+/** Vault uses department flags: reading opens it, and so does its separate activity log. */
+export function canUseVault(assignments: readonly { canRead: boolean; canAudit: boolean }[]) {
+  return assignments.some((row) => row.canRead || row.canAudit);
+}
+
 /** A module opens only when the server installed it and grants read access somewhere. */
 export function canUseModule(access: ModuleAccess, moduleId: string) {
   return (

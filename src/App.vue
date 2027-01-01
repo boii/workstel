@@ -16,7 +16,7 @@ watch(
 );
 import { modules } from './modules/registry';
 import { isModuleEnabled } from './core/module';
-import { canUseModule } from './core/module-access';
+import { canUseModule, canUseVault } from './core/module-access';
 import { demoDisabledModules } from './core/module-switch';
 import { useRoute, useRouter } from 'vue-router';
 import { shellPaths } from './routes';
@@ -340,15 +340,15 @@ function canOpenModule(module: ModuleManifest) {
     return runtime.demo
       ? !demoDisabledModules.value.includes(module.id)
       : canUseModule(auth.moduleAccess.value, module.id);
-  return runtime.demo || module.id !== 'vault' || auth.vaultReady.value;
+  return (
+    runtime.demo ||
+    module.id !== 'vault' ||
+    (auth.vaultReady.value && canUseVault(auth.assignments.value))
+  );
 }
 const currentModule = computed(() => modules.find((m) => m.id === route.meta.moduleId));
-// Department-flag modules (Vault) gate themselves; module-grant pages render only when allowed.
-const moduleOpen = computed(
-  () =>
-    !!currentModule.value &&
-    (currentModule.value.access !== 'module-grants' || canOpenModule(currentModule.value)),
-);
+// A page renders only when allowed, also from a saved link; the server checks every call.
+const moduleOpen = computed(() => !!currentModule.value && canOpenModule(currentModule.value));
 const switchableModules = modules.filter((m) => m.access === 'module-grants');
 const isDeveloper = computed(() => runtime.demo || auth.moduleAccess.value.platformAdmin);
 // A temporary password must be replaced before the workspace opens (production only).

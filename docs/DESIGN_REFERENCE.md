@@ -345,3 +345,11 @@ Approved by the owner as a correction within the baseline. Colours, layout and c
 - **Hints under fields:** full-strength `--workstel-text-secondary` (5.2:1 on white) instead of Vuetify's 60% opacity, about 3:1. Errors keep their colour. A hint that wraps has 16px between its lines instead of 12px.
 - **Long pairs on phones:** origin and department in the Casual Attendance person form, and contact and reference in the Sales CRM activity form, stack up to 680px, because half a phone cut off "Housekeeping" and the examples. Dates, times, codes and amounts stay side by side.
 - **Casual Attendance search:** less space at the end of the field, so "Search name" fits beside the date at 390px.
+
+## One role per department — 1 January 2027
+
+Approved by the owner; the roles are described in [approved policies](decisions/approved.md#three-access-roles--1-january-2027).
+
+- **Manage user:** each department has one Role select (180px; on phones 164px, or below the name when the name is long) and a checkbox per module. "Set per module" replaces the checkboxes with a role select per module and adds the Vault activity right. A department with different rights opens in that view and shows "Custom".
+- **Saving:** a change saves at once. Only replacing custom rights with one role asks first, because the earlier rights cannot be brought back with Undo.
+- **Users list:** a Module filter beside Status and Department. With a department chosen, it lists who has the module in that department. The page uses the shared `list-toolbar.css`.

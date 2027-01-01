@@ -2,7 +2,7 @@
 
 How to read these rules: [README.md](README.md). Page addresses: [ROUTING.md](../ROUTING.md).
 
-MOD-01 to MOD-09, MOD-14 to MOD-23 and MOD-29 to MOD-31 are mandatory for new modules. Isolation (MOD-10 to MOD-13) and availability (MOD-24 to MOD-28) apply to every module.
+MOD-01 to MOD-09, MOD-14 to MOD-23 and MOD-29 to MOD-31 are mandatory for new modules. Isolation (MOD-10 to MOD-13) and availability (MOD-24 to MOD-28, MOD-32) apply to every module.
 
 ## Create a module
 
@@ -56,6 +56,7 @@ Event delivery does not exist yet; a manifest only declares events. These rules 
 
 - **MOD-24 · MUST** — Leave `availability` at its default, `coming-soon`, until the module can be used; only `preview` and `available` open. Preview does not mean production ready. `[manual]`
 - **MOD-25 · MUST** — Show a coming-soon module with a localized "Coming soon" label, disabled in dashboard cards, favorites and the module switcher. `[manual]`
-- **MOD-26 · MUST** — Set `access: 'module-grants'` in the manifest of a module that is granted and switched per module. The server switch `workstel_private.installed_modules.enabled` and `module_allowed()` then deny every RPC of a disabled module and keep its data and grants. The shell reads this from the manifest, so `App.vue` needs no change. Except: Vault keeps its department flags and cannot be switched yet. `[manual]`
+- **MOD-26 · MUST** — Set `access: 'module-grants'` in the manifest of a module that is granted and switched per module. The server switch `workstel_private.installed_modules.enabled` and `module_allowed()` then deny every RPC of a disabled module and keep its data and grants. The shell reads this from the manifest, so `App.vue` needs no change. Except: Vault keeps its department flags and cannot be switched yet; the shell shows it only to staff who may read it or view its activity (`canUseVault`). `[auto: npm test, for canUseVault only]`
+- **MOD-32 · MUST** — Use the three levels for what a module allows: read (Viewer) sees records, write (Staff) also records daily data, manage (Supervisor) also manages setup and archives. Do not add a level or a role of a module's own. `[manual]`
 - **MOD-27 · MUST** — Switch modules only from Settings → Modules or with `workstel_set_module_enabled(module_id, enabled)`, as a platform developer (granted with `infra/grant-platform-admin.sql`). Switching a module back on restores access without a deployment. Changes are audited as `platform.module.<id>.enable|disable`, and denied attempts as `platform.module.switch`. `[manual]`
 - **MOD-28 · MUST** — Keep a generated prototype clearly marked as demo until its production requirements are met. `[manual]`
