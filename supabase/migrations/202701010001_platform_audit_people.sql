@@ -6,7 +6,9 @@ begin;
 --    platform-owned (SEC-15), but the reader listed platform.* only, so a developer never saw them.
 -- 2. Each event carries the current name and email of the actor and of the affected user. Developers
 --    already read both through workstel_admin_list_users. In these namespaces a resource_id is a
---    user ID. Session, Vault and other module events stay out.
+--    user ID or empty; on a denied attempt it is whatever ID the caller sent, so it may match nobody.
+--    Session, Vault and other module events stay out.
+-- Roll back with infra/rollback-platform-audit-people.sql.
 create or replace function public.workstel_admin_list_audit(p_limit integer default 100)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;

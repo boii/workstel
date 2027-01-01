@@ -654,4 +654,6 @@ Frontend configuration only, no migration. Production sent every file under `/as
 
 ## Audit log names people — 1 January 2027 (not released yet)
 
-Migration `202701010001_platform_audit_people.sql` replaces two functions and changes no table or stored row. Release the frontend first, then apply the migration: the new page also works with the old function (short IDs, no access changes), but the old page refuses the new events and shows "Request failed" until it is reloaded. To go back, run the `workstel_admin_list_audit` definition from `202611050001_platform_audit.sql` again before rolling back the frontend.
+Migration `202701010001_platform_audit_people.sql` replaces two functions and changes no table or stored row. Release the frontend first, then apply the migration: the new page also works with the old function (short IDs, no access changes), but the old page refuses the new events and shows "Request failed" until it is reloaded.
+
+Rollback: run `infra/rollback-platform-audit-people.sql` first, then redeploy the older frontend. The file restores the previous reader with its execute rights and removes the ledger row, so the migration can be applied again; own password changes stay recorded (tested in `supabase/tests/platform-audit.test.ts`). Do not drop the function or rerun `202611050001_platform_audit.sql`: that file uses `create function` and fails while the function exists.

@@ -28,8 +28,19 @@ test('the platform audit reader returns platform-owned events with names to deve
        create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
        grant usage on schema auth to anon,authenticated,service_role;`,
     );
-    for (const file of (await readdir('supabase/migrations')).sort())
+    const readerState = async () =>
+      (
+        await db.query(
+          `select prosrc,prosecdef,proconfig,proacl::text,proowner from pg_proc
+           where oid='public.workstel_admin_list_audit(integer)'::regprocedure`,
+        )
+      ).rows[0];
+    const people = '202701010001_platform_audit_people.sql';
+    let readerBefore: unknown;
+    for (const file of (await readdir('supabase/migrations')).sort()) {
+      if (file === people) readerBefore = await readerState();
       await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
+    }
     await db.query('insert into auth.users(id,email) values ($1,$2),($3,$4)', [
       developer,
       'dev@example.com',
@@ -136,6 +147,19 @@ test('the platform audit reader returns platform-owned events with names to deve
       reads.rows.map((row) => row.outcome),
       ['denied', 'success', 'success', 'denied', 'success'],
     );
+
+    // The rollback restores the previous reader and its rights; the migration can then run again.
+    const readerAfter = await readerState();
+    assert.notDeepEqual(readerAfter, readerBefore);
+    await db.exec(await readFile('infra/rollback-platform-audit-people.sql', 'utf8'));
+    assert.deepEqual(await readerState(), readerBefore);
+    await as(developer);
+    const older = (await rpc()).data ?? [];
+    assert.ok(older.length > 0);
+    assert.ok(older.every((event) => event.action.startsWith('platform.')));
+    await db.exec('reset role');
+    await db.exec(await readFile('supabase/migrations/' + people, 'utf8'));
+    assert.deepEqual(await readerState(), readerAfter);
   } finally {
     await db.close();
   }

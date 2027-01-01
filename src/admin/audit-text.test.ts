@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { parseAudit } from './audit-api';
 import type { AuditEvent } from './audit-api';
-import { auditSentence } from './audit-text';
+import { auditAccounts, auditSentence } from './audit-text';
 import { demoAuditEvents } from './demo-audit';
 import en from './locales/en';
 import id from './locales/id';
@@ -83,6 +83,31 @@ test('missing names fall back to a short ID, the operator or the action code', (
   );
   for (const action of ['platform.new.thing', 'toString', 'constructor'])
     assert.equal(say({ action }), 'Budi: ' + action);
+});
+
+test('the account line shows who is behind a copied or invisible name', () => {
+  const accounts = (changes: Partial<AuditEvent>) => auditAccounts(sample(changes), id);
+  assert.equal(
+    accounts({ actor_name: 'Operator server' }),
+    'demo.admin@example.com → front.desk@example.com',
+  );
+  const event = sample({});
+  assert.equal(
+    accounts({ resource_id: event.actor_id, target_email: event.actor_email }),
+    'demo.admin@example.com',
+  );
+  assert.equal(accounts({ resource_id: null, target_email: null }), 'demo.admin@example.com');
+  // A deleted account keeps its short ID; the real operator has no account.
+  assert.equal(accounts({ target_email: null }), 'demo.admin@example.com → 22222222…');
+  assert.equal(
+    accounts({ actor_id: null, actor_email: null }),
+    'Operator server → front.desk@example.com',
+  );
+  assert.equal(accounts({ actor_email: null, target_email: null }), '');
+
+  for (const blank of ['\u200b', '\u202e', '\u3164', ' \u2066 '])
+    assert.equal(say({ actor_name: blank }), '11111111… changed the access of Sari');
+  assert.equal(say({ actor_name: '\u202eBu\u200bdi' }), 'Budi changed the access of Sari');
 });
 
 test('every action the migrations write in full has a sentence', async () => {

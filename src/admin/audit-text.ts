@@ -51,12 +51,30 @@ const sentences = new Map(
 const moduleSwitch = /^platform\.module\.([a-z0-9-]+)\.(enable|disable)$/;
 
 const shortId = (id: string) => id.slice(0, 8) + '…';
+// Staff type their own display name. Invisible characters could blank it or turn the sentence around.
+const visible = (name: string | null) =>
+  name?.replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '').trim();
+const actorFallback = (event: AuditEvent, messages: AuditMessages) =>
+  event.actor_id ? shortId(event.actor_id) : messages.auditOperator;
+const targetFallback = (event: AuditEvent, messages: AuditMessages) =>
+  event.resource_id ? shortId(event.resource_id) : messages.auditUnknownUser;
 /** Who did it: a name, else a shortened ID, else the server operator. */
 export const actorName = (event: AuditEvent, messages: AuditMessages) =>
-  event.actor_name ?? (event.actor_id ? shortId(event.actor_id) : messages.auditOperator);
+  visible(event.actor_name) || actorFallback(event, messages);
 /** Who it was about. */
 export const targetName = (event: AuditEvent, messages: AuditMessages) =>
-  event.target_name ?? (event.resource_id ? shortId(event.resource_id) : messages.auditUnknownUser);
+  visible(event.target_name) || targetFallback(event, messages);
+
+/**
+ * The accounts behind the names, "who → for whom". A display name can copy someone else's; an
+ * account email is unique. Empty when the server sent no email (older function).
+ */
+export function auditAccounts(event: AuditEvent, messages: AuditMessages): string {
+  if (!event.actor_email && !event.target_email) return '';
+  const actor = event.actor_email ?? actorFallback(event, messages);
+  if (!event.resource_id || event.resource_id === event.actor_id) return actor;
+  return actor + ' → ' + (event.target_email ?? targetFallback(event, messages));
+}
 
 /** An event as a plain sentence. An action without a sentence shows its code, never a guess. */
 export function auditSentence(

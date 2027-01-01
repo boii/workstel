@@ -71,6 +71,7 @@ Rule: SEC-16.
 The owner asked for the audit log to show names or emails instead of IDs, and plain sentences instead of action codes ("Budi changed the access of Sari"). Until now a developer saw only the first characters of an ID.
 
 - **Names.** `workstel_admin_list_audit` adds the display name (or the part of the email before @) and the email of the actor and the affected user. Developers only; Users already shows them these emails. Names are the current ones, looked up when the log is read. The stored events keep IDs only.
+- **Emails in every row.** Staff choose their own display name, so a name alone can copy a colleague or "Server operator". Each row also shows the account emails (who → for whom), which are unique per account. Invisible and text-direction characters in names are not shown.
 - **Access changes.** The reader now includes `staff.access.*` and `staff.module-access.*`. These events were always recorded and platform-owned (SEC-15), but the log left them out, although its own text said that it showed staff access.
 - **Own password changes** are recorded again. The server function and the database used different names for the action, so the event was dropped.
 - **Sentences** are made in the browser. An action without a sentence shows its code. The code and the IDs stay in the details.

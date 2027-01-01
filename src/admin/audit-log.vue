@@ -6,7 +6,7 @@ import en from './locales/en';
 import id from './locales/id';
 import { authenticatedRpc, parseAudit } from './audit-api';
 import type { AuditEvent } from './audit-api';
-import { actorName, auditSentence, targetName } from './audit-text';
+import { actorName, auditAccounts, auditSentence, targetName } from './audit-text';
 import { locale, translate } from '../i18n';
 import { modules as registry } from '../modules/registry';
 import { demoAuditEvents } from './demo-audit';
@@ -99,7 +99,6 @@ function scopeName(event: AuditEvent) {
       : event.department_name;
   return event.hotel_name ?? messages.value.platform;
 }
-const person = (name: string, email: string | null) => (email ? name + ' · ' + email : name);
 function date(value: string) {
   return new Intl.DateTimeFormat(locale.value, {
     dateStyle: 'medium',
@@ -193,6 +192,10 @@ function date(value: string) {
                 v-for="(part, index) in sentence(event)"
                 :key="index"
                 >{{ part.text }}</component
+              ><span
+                v-if="auditAccounts(event, messages)"
+                class="admin-audit-accounts"
+                >{{ auditAccounts(event, messages) }}</span
               ></span
             >
             <time
@@ -217,10 +220,16 @@ function date(value: string) {
             <dt>{{ messages.auditWhen }}</dt>
             <dd>{{ date(event.occurred_at) }}</dd>
             <dt>{{ messages.actor }}</dt>
-            <dd>{{ person(actorName(event, messages), event.actor_email) }}</dd>
+            <dd>
+              <bdi>{{ actorName(event, messages) }}</bdi
+              ><template v-if="event.actor_email"> · {{ event.actor_email }}</template>
+            </dd>
             <template v-if="event.resource_id">
               <dt>{{ messages.affected }}</dt>
-              <dd>{{ person(targetName(event, messages), event.target_email) }}</dd>
+              <dd>
+                <bdi>{{ targetName(event, messages) }}</bdi
+                ><template v-if="event.target_email"> · {{ event.target_email }}</template>
+              </dd>
             </template>
             <dt>{{ messages.scope }}</dt>
             <dd>{{ scopeName(event) }}</dd>
@@ -296,6 +305,14 @@ function date(value: string) {
 }
 .admin-audit-action strong {
   font-weight: var(--workstel-weight-semibold);
+  /* A right-to-left name must not reorder the words around it. */
+  unicode-bidi: isolate;
+}
+.admin-audit-accounts {
+  display: block;
+  color: var(--workstel-text-secondary);
+  font-family: 'Noto Sans', sans-serif;
+  font-size: var(--workstel-font-xs);
 }
 .admin-audit-time,
 .admin-audit-scope-name {
