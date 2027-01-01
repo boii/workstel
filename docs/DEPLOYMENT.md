@@ -673,13 +673,17 @@ Installed on the hotel server on 1 January 2027 at 22:27 WIB, with the owner's a
 
 ## Recent sign-in for account changes — 1 January 2027
 
-Released on 1 January 2027 from commit 87daf15, after the server files of commit 13e3842 at 22:37 WIB: the frontend at 22:58 WIB as Pages deployment `aa87bfe5`, then both server files at 22:59 WIB. `scripts/verify-pages-deployment.mjs` passed. Calls without a token, with a broken token, and from another origin are refused as intended. To go back, use Pages deployment `1707e044` and the server files in `/opt/workstel/backups/function-source-20270101T155902Z/`. Do not use Pages deployment `35757a94`: it was built with `npm run build` instead of `npm run build:production`, so its content security policy is too wide; it was live for about 80 seconds. Not tested in production: everything that needs a login, a real phone and Safari.
+Released on 1 January 2027 from commit 87daf15, after the server files of commit 13e3842 at 22:37 WIB: the frontend at 22:58 WIB as Pages deployment `aa87bfe5`, then both server files at 22:59 WIB. `scripts/verify-pages-deployment.mjs` passed. Calls without a token, with a broken token, and from another origin are refused as intended. To go back, use Pages deployment `1707e044` and the server files in `/opt/workstel/backups/function-source-20270101T155902Z/`. Pages deployment `35757a94` was built with `npm run build` instead of `npm run build:production`, so its content security policy was too wide; it was live for about 80 seconds and was deleted later that evening. Not tested in production: everything that needs a login, a real phone and Safari.
 
 Creating an account, resetting a password, blocking and unblocking now need a sign-in within the last 10 minutes, as an own password change already did. Users then shows "Sign in again". Password Vault says that the session has ended when Auth refuses the token, instead of blaming the password service.
 
 No migration. Release the frontend first, then `backend/users/handler.ts` and `backend/vault/handler.ts`. In the other order a developer sees the older text, which speaks only of changing a password, until the page is reloaded.
 
-## Recent sign-in for access changes — not released yet
+## Recent sign-in for access changes — 1 January 2027
+
+Released on 1 January 2027 from commit d4c0754: the frontend at 23:26 WIB as Pages deployment `6d20aaa6`, then the migration at 23:27 WIB. `scripts/verify-pages-deployment.mjs` passed. PostgREST 14.18 sets `request.jwt.claims`. The ledger holds `202701010002` once, and the owner and execute rights of the seven functions did not change. Calls without a sign-in are refused. To go back, run the rollback below; the earlier frontend is Pages deployment `aa87bfe5`. The database backup is `/var/backups/workstel/workstel-2027-01-01_2326-access-d4c0754.dump` (not test-restored).
+
+The owner tested Users in production. With a sign-in of less than 10 minutes ago, changing a right did not ask to sign in again. With an older sign-in, "Sign in again" appeared and the right did not change. Not tested in production: module levels and the developer role on their own, Vault sharing and transfers, Google sign-in, a real phone and Safari.
 
 Migration `202701010002_access_recent_sign_in.sql` replaces seven functions and adds one helper, `workstel_private.signed_in_recently()`. It changes no table or stored row. Changing department access, module levels or the developer role, and transferring or sharing a Vault account, then need a sign-in within the last 10 minutes (SEC-23).
 
