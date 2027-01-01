@@ -237,6 +237,7 @@ export const english = {
   userCopyAccessHint:
     'Copies the role, modules and Vault rights of every department. The developer role is never copied.',
   userCopyPartial: 'The account was created, but not all access was copied. Check it in Manage.',
+  userCopySkipped: 'Not copied, because the department does not use it:',
   userDeveloper: 'Developer',
   userBlocked: 'Login blocked',
   userMustChange: 'Temporary password',
@@ -269,6 +270,9 @@ export const english = {
   userActivityConfirmBody:
     'The right to view Vault activity is removed too. Selecting Vault again does not bring it back.',
   userActivityConfirm: 'Remove access',
+  userModuleConfirmTitle: 'Remove this module?',
+  userModuleConfirmBody:
+    'This department does not use this module, so the access cannot be given again here.',
   userFilterModule: 'Module',
   userSaved: 'Saved.',
   userCreateHint:
@@ -567,6 +571,7 @@ export const indonesian: Record<MessageKey, string> = {
   userCopyAccessHint:
     'Menyalin peran, modul, dan hak Vault di setiap departemen. Peran developer tidak pernah disalin.',
   userCopyPartial: 'Akun sudah dibuat, tapi tidak semua akses tersalin. Periksa di Kelola.',
+  userCopySkipped: 'Tidak disalin karena tidak dipakai departemennya:',
   userDeveloper: 'Developer',
   userBlocked: 'Login diblokir',
   userMustChange: 'Password sementara',
@@ -599,6 +604,9 @@ export const indonesian: Record<MessageKey, string> = {
   userActivityConfirmBody:
     'Hak melihat aktivitas Vault ikut dicabut. Memilih Vault lagi tidak mengembalikannya.',
   userActivityConfirm: 'Cabut akses',
+  userModuleConfirmTitle: 'Cabut akses modul ini?',
+  userModuleConfirmBody:
+    'Departemen ini tidak memakai modul tersebut, jadi aksesnya tidak bisa diberikan lagi di sini.',
   userFilterModule: 'Modul',
   userSaved: 'Tersimpan.',
   userCreateHint:

@@ -104,6 +104,6 @@ Every module could be given in every department, so Users listed modules that a 
 
 - **Users** shows only these modules in each department, and the server refuses the others. Hiding them on the screen alone would leave the old way open.
 - **Another department that needs to look,** for example Front Office at the room status, gets Viewer in Housekeeping with only Room Turnaround. Departments keep deciding which records someone sees.
-- **Nothing is removed or moved.** Access from before the list keeps working and stays visible in Users, where it can be changed or removed. Once removed it cannot be given again. The owner decides about such access after the check before the release.
+- **Nothing is removed or moved.** Access from before the list keeps working and stays visible in Users, where it can be changed or removed. Once removed it cannot be given again, so Users asks before removing it. Copying someone's access leaves it out and names it. The owner decides about such access after the check before the release.
 - **One list for every hotel,** changed with a migration. There is no screen for it, because it changes rarely.
 - **Not built:** modules without departments, sub-departments, extra role levels, and department heads who manage users.

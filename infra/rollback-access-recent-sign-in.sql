@@ -2,6 +2,9 @@
 -- Vault shares no longer ask for a recent sign-in. It changes no stored data. The newer frontend also
 -- works with these functions. Never drop the public functions instead: a new function can get default
 -- execute rights, while create or replace keeps the current ones.
+-- Run rollback-module-departments.sql first when migration 202701020001 is applied. This file
+-- restores workstel_admin_set_module_level from before it, so the department check (MOD-33) ends
+-- too; run in the other order, the restored function calls the helper that this file drops.
 begin;
 -- The functions as they were in 202611010003, 202611040007 and 202611040008.
 create or replace function public.workstel_admin_set_membership(p_user_id uuid,p_department_id uuid,p_input jsonb)

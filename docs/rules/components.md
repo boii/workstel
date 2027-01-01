@@ -38,7 +38,7 @@ How to read these rules: [README.md](README.md). Colour, layout and touch size: 
 
 - **CMP-21 · MUST** — Open every dialog with `ModuleDialog` from `src/shared/module-dialog.vue` and a width from `dialogWidth` in `src/shared/dialog-widths.ts`. On phones it is a centred popup with a 12px gap on every side, sized to its content. `[auto: styles:check, for raw <v-dialog>]`
 - **CMP-22 · MUST** — Add `fullscreen` only for long forms and for views whose length grows with records. `[manual]`
-- **CMP-23 · MUST** — Show results with `UndoSnackbar`, never a raw `<v-snackbar>`: a short past-tense sentence, three seconds, or six with Undo. Pass `:undo="null"` when there is nothing to undo. `[auto: styles:check, for raw <v-snackbar>]`
+- **CMP-23 · MUST** — Show results with `UndoSnackbar`, never a raw `<v-snackbar>`: a short past-tense sentence, three seconds, or six with Undo or above 60 characters. Pass `:undo="null"` when there is nothing to undo. `[auto: styles:check, for raw <v-snackbar>]`
 - **CMP-24 · MUST** — In every form dialog pass `dirty`, pass `busy` while saving, and close Cancel through the `close` function of the `#actions` slot, so unsaved input is never lost without a question. `[manual]`
 - **CMP-25 · MUST** — Order the footer: Cancel as text, then the filled action. A confirmation passes `confirm-label` (plus `destructive` when it removes access or data) and handles `@confirm` instead of writing the footer. `[manual]`
 - **CMP-26 · MUST** — Ask for confirmation only when there is no Undo. The title is a question that names the action, and the button repeats the verb instead of "OK" or "Yes". `[manual]`

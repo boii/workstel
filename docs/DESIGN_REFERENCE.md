@@ -358,5 +358,5 @@ Approved by the owner; the roles are described in [approved policies](decisions/
 
 Approved by the owner; the list is in [approved policies](decisions/approved.md#departments-that-use-a-module--2-january-2027).
 
-- **Manage user:** the section is called "Department data access" ("Akses data departemen"), and each department lists only the modules it uses. A module from before the list stays visible there until it is removed.
+- **Manage user:** the section is called "Department data access" ("Akses data departemen"), and each department lists only the modules it uses. A module from before the list stays visible there until it is removed. Removing it asks first, because it cannot be given again there.
 - **Forms:** the department field is shown only when another department can be chosen. The field beside it then takes the full row.

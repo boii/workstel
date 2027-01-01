@@ -84,11 +84,12 @@ const departmentItems = computed(() => [
     title: multiHotel.value ? d.hotelName + ' · ' + d.name : d.name,
   })),
 ]);
+const moduleTitle = (id: string) => translate(registry.find((m) => m.id === id)?.title ?? id);
 const moduleItems = computed(() => [
   { value: 'all', title: t('allModules') },
   ...[vaultId, ...directory.value.modules].map((id) => ({
     value: id,
-    title: translate(registry.find((m) => m.id === id)?.title ?? id),
+    title: moduleTitle(id),
   })),
 ]);
 const matchesStatus: Record<StatusFilter, (user: UserRecord) => boolean> = {
@@ -170,7 +171,7 @@ const nameError = ref('');
 const creating = ref(false);
 const createFailure = ref('');
 const copyFrom = ref<string | null>(null);
-const copyPartial = ref(false);
+const copyNotice = ref('');
 // Only accounts with at least one department have access worth copying.
 const copySources = computed(() =>
   directory.value.users
@@ -187,10 +188,11 @@ function openCreate() {
   createOpen.value = true;
 }
 // Copies department membership, Vault permissions and module levels — never the developer
-// role or a block. One call per change, so a failure can leave the copy partial; returns
-// whether everything was copied. A module that the department does not use (MOD-33) stays behind.
+// role or a block. One call per change, so a failure can leave the copy partial. A module that
+// the department does not use (MOD-33) stays behind. Returns what to tell about either, if any.
 async function copyAccess(source: UserRecord, userId: string) {
-  let complete = true;
+  const skipped: string[] = [];
+  let failed = false;
   try {
     for (const membership of source.memberships.filter((m) => m.enabled)) {
       const { departmentId, enabled, canRead, canWrite, canArchive, canAudit } = membership;
@@ -201,18 +203,21 @@ async function copyAccess(source: UserRecord, userId: string) {
         canArchive,
         canAudit,
       });
-      const code = directory.value.departments.find((d) => d.id === departmentId)?.code ?? '';
+      const target = directory.value.departments.find((d) => d.id === departmentId);
       for (const grant of source.moduleGrants.filter(
         (g) => g.departmentId === departmentId && g.level !== 'none',
       ))
-        if (usesModule(directory.value, grant.moduleId, code))
+        if (usesModule(directory.value, grant.moduleId, target?.code ?? ''))
           await api.setModuleLevel(userId, departmentId, grant.moduleId, grant.level);
-        else complete = false;
+        else skipped.push(moduleTitle(grant.moduleId) + ' (' + (target?.name ?? '') + ')');
     }
-    return complete;
   } catch {
-    return false;
+    failed = true;
   }
+  return [
+    ...(failed ? [t('userCopyPartial')] : []),
+    ...(skipped.length ? [t('userCopySkipped') + ' ' + skipped.join(', ') + '.'] : []),
+  ].join(' ');
 }
 async function create() {
   if (creating.value) return;
@@ -232,12 +237,12 @@ async function create() {
     // Copy from the source's current access, not from when the page last loaded.
     if (copyFrom.value) await load();
     const source = directory.value.users.find((u) => u.id === copyFrom.value);
-    const copied = source ? await copyAccess(source, created.userId) : true;
+    const notCopied = source ? await copyAccess(source, created.userId) : '';
     createOpen.value = false;
     await load();
     // The account exists either way; a partial copy is reported, then checked in Manage.
     // Shown once the password is closed and Manage opens, where the access is checked.
-    copyPartial.value = !copied;
+    copyNotice.value = notCopied;
     showPassword(created.email, created.temporaryPassword);
     // Open the new account so access can be assigned right away.
     selectedId.value = created.userId;
@@ -262,8 +267,8 @@ function showPassword(target: string, value: string) {
 function forgetPassword() {
   passwordValue.value = '';
   if (selectedId.value && !accessOpen.value) accessOpen.value = true;
-  if (copyPartial.value) notice.value = t('userCopyPartial');
-  copyPartial.value = false;
+  if (copyNotice.value) notice.value = copyNotice.value;
+  copyNotice.value = '';
 }
 </script>
 <template>

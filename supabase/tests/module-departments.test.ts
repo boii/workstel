@@ -37,11 +37,11 @@ test('MOD-33: a module is given only in departments that use it', async (t) => {
     );
     await db.exec('set role authenticated');
   };
-  const setLevel = async (code: string, moduleId: string, level: string) =>
+  const setLevel = async (code: string, moduleId: string, level: string, user = colleague) =>
     (
       await db.query<{ r: RpcResult }>(
         'select public.workstel_admin_set_module_level($1,$2,$3,$4) as r',
-        [colleague, departments[code], moduleId, level],
+        [user, departments[code], moduleId, level],
       )
     ).rows[0].r.error ?? 'done';
   const directory = async () =>
@@ -204,6 +204,17 @@ test('MOD-33: a module is given only in departments that use it', async (t) => {
       assert.equal(await setLevel('front-office', 'room-turnaround', 'write'), 'done');
       assert.ok((await grants()).includes('front-office room-turnaround write'));
       await as(developer);
+      // It opens nothing else: not for someone else, in another department or for another module.
+      for (const [code, moduleId, user] of [
+        ['front-office', 'room-turnaround', developer],
+        ['engineering', 'room-turnaround', colleague],
+        ['front-office', 'ac-care', colleague],
+      ])
+        assert.equal(
+          await setLevel(code, moduleId, 'read', user),
+          'MODULE_NOT_IN_DEPARTMENT',
+          [code, moduleId].join(' '),
+        );
       assert.equal(await setLevel('front-office', 'room-turnaround', 'none'), 'done');
       assert.equal(
         await setLevel('front-office', 'room-turnaround', 'read'),

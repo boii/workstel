@@ -12,6 +12,7 @@ import {
   roleChange,
   shownRole,
   storedRole,
+  usesModule,
   vaultFlags,
   vaultId,
 } from './access-roles';
@@ -54,7 +55,7 @@ const saved = ref(false);
 const status = computed(() =>
   t(pending.value.size ? 'userSaving' : saved.value ? 'userAllSaved' : 'userAutosave'),
 );
-const confirm = ref<'block' | 'reset' | 'vault' | 'role' | 'activity' | null>(null);
+const confirm = ref<'block' | 'reset' | 'vault' | 'role' | 'activity' | 'module' | null>(null);
 // Vault offboarding: what the user owns, and where it should go.
 const owned = ref<OwnedVaultAccount[] | null>(null);
 const vaultTarget = ref<string | null>(null);
@@ -241,32 +242,38 @@ function saveLevel(departmentId: string, moduleId: string, value: ModuleLevel) {
       : props.api.setModuleLevel(props.user!.id, departmentId, moduleId, value),
   );
 }
-// Losing Vault also ends the separate Vault activity right, which selecting Vault again does
-// not bring back, so that asks first.
-function withActivity(
+// Two removals cannot be undone by selecting the module again, so they ask first. Losing Vault
+// also ends the separate Vault activity right, and the server does not newly give a module in a
+// department that does not use it (MOD-33).
+function confirmRemoval(
   department: DepartmentRef,
   moduleId: string,
   value: ModuleLevel,
   apply: () => void,
 ) {
-  const { canAudit } = membershipOf(props.user, department.id);
-  if (moduleId !== vaultId || value !== 'none' || !canAudit) return apply();
-  pendingChange.value = { subject: department.name, losesActivity: true, apply };
-  confirm.value = 'activity';
+  const losesActivity = moduleId === vaultId && membershipOf(props.user, department.id).canAudit;
+  if (value !== 'none' || (!losesActivity && usesModule(props, moduleId, department.code)))
+    return apply();
+  pendingChange.value = {
+    subject: losesActivity ? department.name : department.name + ': ' + moduleTitle(moduleId),
+    losesActivity,
+    apply,
+  };
+  confirm.value = losesActivity ? 'activity' : 'module';
 }
 // A selected module gets the department's role.
 function setModule(department: DepartmentRef, moduleId: string, selected: boolean) {
   const current = role(department.id);
   if (current === 'custom' || current === 'none') return;
   const value = selected ? current : 'none';
-  withActivity(department, moduleId, value, () => {
+  confirmRemoval(department, moduleId, value, () => {
     chosen.value = { ...chosen.value, [department.id]: current };
     saveLevel(department.id, moduleId, value);
   });
 }
 function setLevel(department: DepartmentRef, moduleId: string, value: AccessRole) {
   if (value === 'custom') return;
-  withActivity(department, moduleId, value, () => {
+  confirmRemoval(department, moduleId, value, () => {
     // Keeps the per-module view open when the rights happen to become equal.
     toggleDetail(department.id, true);
     chosen.value = Object.fromEntries(
@@ -289,6 +296,7 @@ function setDeveloper(value: boolean) {
 function unblock() {
   void run(() => props.api.setBlocked(props.user!.id, false));
 }
+const changes = new Set<typeof confirm.value>(['role', 'activity', 'module']);
 async function confirmAction() {
   const action = confirm.value;
   confirm.value = null;
@@ -298,7 +306,7 @@ async function confirmAction() {
     await transferVault();
     return;
   }
-  if (action === 'role' || action === 'activity') {
+  if (changes.has(action)) {
     pendingChange.value?.apply();
     return;
   }
@@ -347,12 +355,16 @@ const confirmText = computed(() => {
       body: 'userActivityConfirmBody',
       action: 'userActivityConfirm',
     },
+    module: {
+      title: 'userModuleConfirmTitle',
+      body: 'userModuleConfirmBody',
+      action: 'userActivityConfirm',
+    },
   };
   return texts[confirm.value ?? 'reset'];
 });
-const changesAccess = computed(() => confirm.value === 'role' || confirm.value === 'activity');
 const confirmSubject = computed(
-  () => (changesAccess.value && pendingChange.value?.subject) || (props.user?.email ?? ''),
+  () => (changes.has(confirm.value) && pendingChange.value?.subject) || (props.user?.email ?? ''),
 );
 </script>
 <template>
@@ -607,7 +619,7 @@ const confirmSubject = computed(
       :model-value="!!confirm"
       :title="t(confirmText.title)"
       :confirm-label="t(confirmText.action)"
-      :destructive="confirm === 'block' || confirm === 'activity'"
+      :destructive="confirm === 'block' || confirm === 'activity' || confirm === 'module'"
       @update:model-value="confirm = null"
       @confirm="confirmAction"
     >

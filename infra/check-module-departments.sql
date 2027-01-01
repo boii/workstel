@@ -6,7 +6,8 @@
 -- kind = 'missing department': the hotel has no department with this code, so nobody there can
 --   newly get the module in it. Stop and check the code first.
 -- kind = 'access': active grants in a department that does not use the module. They keep working;
---   the owner decides whether they should end.
+--   the owner decides whether they should end. Someone whose membership of that department is off
+--   counts too: the access is asleep, and works again when the membership is turned on.
 -- kind = 'records': records, archived ones included, of such a department. They are not moved.
 -- No rows means that nothing exists outside the list.
 begin transaction read only;

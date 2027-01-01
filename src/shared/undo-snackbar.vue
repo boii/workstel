@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { t } from '../i18n';
 
-/** Module notice snackbar; with an undo callback it shows Undo and stays longer. */
+/** Module notice snackbar; with an undo callback (then it shows Undo) or a long text it stays longer. */
 const props = defineProps<{ message: string; undo: (() => void) | null }>();
 const emit = defineEmits<{ close: [] }>();
 </script>
 <template>
   <v-snackbar
     :model-value="!!props.message"
-    :timeout="props.undo ? 6000 : 3000"
+    :timeout="props.undo || props.message.length > 60 ? 6000 : 3000"
     @update:model-value="emit('close')"
     >{{ props.message
     }}<template
