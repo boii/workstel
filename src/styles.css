@@ -1010,6 +1010,11 @@ footer small {
 .v-field-label.v-field-label--floating {
   font-size: var(--workstel-font-xs);
 }
+/* Vuetify fades labels to 4.2:1 on the page background (UI-06). Focus and error keep their colour. */
+.v-field:not(.v-field--focused, .v-field--error, .v-field--disabled) .v-field-label {
+  color: var(--workstel-placeholder-text);
+  opacity: 1;
+}
 
 /* Shared module breadcrumb and backend/demo notice rules across all module pages. */
 :is(
