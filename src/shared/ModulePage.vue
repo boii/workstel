@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onMounted, onUnmounted, ref } from 'vue';
 import { t } from '../i18n';
 
 withDefaults(
@@ -19,6 +20,29 @@ withDefaults(
   { skeleton: 'list', emptyIcon: undefined, error: '' },
 );
 defineEmits<{ retry: [] }>();
+
+// Phones: the primary action floats only once the heading reaches the header
+// (responsive.css). The row keeps its height meanwhile, so the list does not jump.
+// Full phone header (112px) plus the button (44px): it floats as soon as it would start to slide
+// under the header, so it is never left hidden there.
+const FLOAT_BELOW = 156;
+const actions = ref<HTMLElement>();
+const floating = ref(false);
+const reservedHeight = ref(0);
+let observer: InstanceType<typeof window.IntersectionObserver> | undefined;
+onMounted(() => {
+  observer = new window.IntersectionObserver(
+    ([entry]) => {
+      if (!entry) return;
+      const above = !entry.isIntersecting && entry.boundingClientRect.bottom <= FLOAT_BELOW;
+      if (above && !floating.value) reservedHeight.value = entry.boundingClientRect.height;
+      floating.value = above;
+    },
+    { rootMargin: `-${FLOAT_BELOW}px 0px 0px 0px` },
+  );
+  if (actions.value) observer.observe(actions.value);
+});
+onUnmounted(() => observer?.disconnect());
 </script>
 <template>
   <section
@@ -31,7 +55,14 @@ defineEmits<{ retry: [] }>();
         <!-- A count read before the first response would show a misleading zero. -->
         <p>{{ loading ? t('loadingRecords') : description }}</p>
       </div>
-      <div class="module-page-actions"><slot name="actions" /></div>
+      <div
+        ref="actions"
+        class="module-page-actions"
+        :class="{ 'module-page-actions--floating': floating }"
+        :style="floating ? { minHeight: `${reservedHeight}px` } : undefined"
+      >
+        <slot name="actions" />
+      </div>
     </div>
     <div class="module-page-toolbar"><slot name="toolbar" /></div>
     <div

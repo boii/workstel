@@ -229,9 +229,11 @@
     transition: none;
   }
 }
-/* Phones: a module's main create action floats above the list, within thumb reach. */
+/* Phones: a module's main create action sits in the heading, so it covers nothing when the page
+   opens. Once the heading scrolls away (ModulePage.vue) it floats above the list as a round icon,
+   within thumb reach. */
 @media (max-width: 680px) {
-  .module-page-actions > .v-btn.module-primary-action {
+  .module-page-actions--floating > .v-btn.module-primary-action {
     position: fixed;
     right: var(--workstel-page-gutter, 16px);
     bottom: calc(16px + env(safe-area-inset-bottom));
@@ -246,7 +248,7 @@
       padding-inline 0.2s ease,
       box-shadow 0.2s ease;
   }
-  .module-page-actions > .v-btn.module-primary-action > .v-btn__content {
+  .module-page-actions--floating > .v-btn.module-primary-action > .v-btn__content {
     max-width: 240px;
     overflow: hidden;
     white-space: nowrap;
@@ -254,12 +256,9 @@
       max-width 0.2s ease,
       opacity 0.2s ease;
   }
-  /* While scrolling down (the header signal, App.vue) only the round icon stays, so row actions
-     are not covered. The label is clipped, not removed, so it still names the button, and it
-     returns on keyboard focus. */
-  .v-application:has(.portal-header--collapsed)
-    .module-page-actions
-    > .v-btn.module-primary-action:not(:focus-visible) {
+  /* Only the round icon floats, so row actions are not covered. The label is clipped, not removed,
+     so it still names the button, and it returns on keyboard focus. */
+  .module-page-actions--floating > .v-btn.module-primary-action:not(:focus-visible) {
     min-width: var(--workstel-control-xl);
     padding-inline: 0;
     > .v-btn__content {
@@ -277,14 +276,10 @@
   .workspace-content:has(.module-page-actions > .module-primary-action) > footer {
     margin-bottom: calc(56px + env(safe-area-inset-bottom));
   }
-  /* With only the floating action left, the empty actions row should not add a gap. */
-  .module-page-actions:has(> .module-primary-action:only-child) {
-    display: contents;
-  }
 }
 @media (max-width: 680px) and (prefers-reduced-motion: reduce) {
-  .module-page-actions > .v-btn.module-primary-action,
-  .module-page-actions > .v-btn.module-primary-action > .v-btn__content {
+  .module-page-actions--floating > .v-btn.module-primary-action,
+  .module-page-actions--floating > .v-btn.module-primary-action > .v-btn__content {
     transition: none;
   }
 }

@@ -71,7 +71,7 @@ Approved by the user on 5 November 2026 after a 390px review. Before this change
 
 - Compact filters: on screens up to 680px, secondary filters collapse into one Filters button next to search (`src/shared/filter-group.vue`). The button shows a badge with the active filter count, and its panel has Reset and Show results. This applies to Documents, Bin Card, Vehicle Checklist, Sales CRM and the Room Turnaround rooms tab. Vault keeps its own filter toggle. Desktop filters stay inline.
 - Collapsing header: on phones the Dashboard/My tasks/Favorites row hides while scrolling down past the header and returns on scroll up, at the top of the page, on navigation, or when focus enters the header. This refines the earlier rule that navigation sits beneath the top header row; there is still no bottom navigation.
-- Floating primary action: on phones a module's main create button (`.module-primary-action`) floats at the bottom right, using the measured header shadow token. Secondary actions stay in the page heading.
+- Floating primary action: on phones a module's main create button (`.module-primary-action`) sits in the heading and, once the heading scrolls away, floats at the bottom right, using the measured header shadow token. Secondary actions stay in the page heading.
 
 Result: the first Documents record now starts at about 400px. Checked in the in-app browser at 390 x 844 and on desktop in demo mode.
 
@@ -144,7 +144,7 @@ Approved by the user. It completes the first pass and covers every group that wa
 
 Approved by the user after a signed-in production review of all six modules at desktop and 390px. The page frame was already consistent: back link, title, count, toolbar order and row actions. These placement rules now apply to every module:
 
-- **Heading actions:** one filled primary action, placed last. On phones it becomes the floating action (`.module-primary-action`). Secondary heading actions (Sales Add account, Room Turnaround Manage rooms) use the text variant. On phones they keep their natural width and label instead of stretching across the screen or collapsing to an icon. Since 31 December 2026 a phone shows at most two; the rest go into one `ActionMenu` (UI-27). Vault now follows this rule: its add button floats on phones, and the Vault-only heading overrides (row layout, icon-only buttons, smaller title) are gone.
+- **Heading actions:** one filled primary action, placed last. On phones it becomes the floating action (`.module-primary-action`) once the heading scrolls away (since 1 January 2027, so it covers no row action when a page opens). Secondary heading actions (Sales Add account, Room Turnaround Manage rooms) use the text variant. On phones they keep their natural width and label instead of stretching across the screen or collapsing to an icon. Since 31 December 2026 a phone shows at most two; the rest go into one `ActionMenu` (UI-27). Vault now follows this rule: its add button floats on phones, and the Vault-only heading overrides (row layout, icon-only buttons, smaller title) are gone.
 - **Row status:** status sits in the row's status column between the identity and the actions, with its supporting date or value. Sales CRM moved the deal stage from the start of the row into that column, above the follow-up date, as Bin Card and Vehicle Checklist already did. In lists narrower than 720px, the identity takes the first line, and status and actions share the second. Tabular modules (Vault, Room Turnaround) keep status in a table column.
 - **Filters:** every secondary filter belongs to the module's `FilterGroup`, so it folds into the Filters button on phones and counts in its badge. Bin Card's "Low stock only" checkbox is now a Stock select ("All stock levels" / "Low stock only"; Indonesian "Stok", "Semua tingkat stok", "Hanya stok menipis"). Reset filters clears it. The Bin Card and Vehicle Checklist toolbars use the same 180px filter columns as Documents, Sales CRM, Room Turnaround, Vault and Users.
 
@@ -325,7 +325,7 @@ Labelled secondary actions that stand alone in a section (not a row action, not 
 
 ## Floating action while scrolling — 26 December 2026
 
-- **Round while reading down:** on phones the floating action (`.module-primary-action`) shrinks to a 52px round icon when the header navigation row hides, and shows its label again on any upward scroll, near the top of the page and on keyboard focus. Rows keep their labelled actions reachable; a row's icon menu can still sit under the circle until the list moves a little.
+- **Round while floating (1 January 2027):** on phones the primary action (`.module-primary-action`) is an ordinary heading button while the heading is on screen. Once the heading scrolls away it floats as a 52px round icon in both scroll directions and shows its label on keyboard focus. This replaces the labelled button at the top and on upward scroll, which covered labelled row actions. A row's icon menu can still sit under the circle until the list moves a little.
 - **Name and motion:** the label is clipped, not removed, so screen readers still announce it. A trailing menu arrow is hidden while round. Reduced motion switches without animation.
 - **Icon:** because the icon stands alone while round, choose one that is clear by itself (plus for adding, a specific icon for anything else).
 

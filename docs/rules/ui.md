@@ -44,7 +44,7 @@ How to read these rules: [README.md](README.md). They cover every module, Users,
 - **UI-12 · MUST** — Give a page one filled primary action, last in the heading; other heading actions are text or icon buttons before it. Except: Room Turnaround has none, because the room tile is the action, and My attendance has it in the card. `[manual]`
 - **UI-27 · MUST** — On phones, show at most two secondary actions in the heading. With more, show the first one and put the rest in one `ActionMenu`. `[manual]`
 - **UI-13 · MUST** — Leave the primary action out when the page has nothing to create or the person has no permission. `[manual]`
-- **UI-14 · MUST** — Give the primary action `class="module-primary-action"`, once per page. On phones it floats at the bottom right, shrinks to a 52px round icon while scrolling down, and shows its label again on any upward scroll, at the top and on keyboard focus. `[manual]`
+- **UI-14 · MUST** — Give the primary action `class="module-primary-action"`, once per page. On phones it sits in the heading while the heading is on screen. Once the heading scrolls away it floats at the bottom right as a 52px round icon, and shows its label on keyboard focus. `[manual]`
 - **UI-15 · MUST** — Choose an icon for it that is clear on its own: plus for adding, a specific icon for anything else. `[manual]`
 - **UI-16 · MUST** — Keep the floating action's reserved space below the page footer, so the end of the list and the version line stay free. It may cover a row's icon menu only until the list moves a little, and never a labelled row action while it is round. `[manual]`
 
