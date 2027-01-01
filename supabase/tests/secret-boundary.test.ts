@@ -34,6 +34,9 @@ test('secret RPC boundary isolates ciphertext and enforces durable release check
     async function role(name: string, actor = owner) {
       await db.exec('reset role');
       await db.query("select set_config('request.jwt.claim.sub',$1,false)", [actor]);
+      await db.query("select set_config('request.jwt.claims',$1,false)", [
+        JSON.stringify({ amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }] }),
+      ]);
       await db.exec('set role ' + name);
     }
     async function rpc(name: string, args: unknown[] = []) {

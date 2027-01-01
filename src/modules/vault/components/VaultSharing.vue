@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import ModuleDialog from '../../../shared/module-dialog.vue';
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { vaultRpc } from '../live-api';
 import type { VaultEntry } from '../types';
 import { useVaultMessages } from '../composables/useVaultMessages';
+import VaultSecretDialog from './VaultSecretDialog.vue';
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{ entry: VaultEntry }>();
 const emit = defineEmits<{ changed: []; transferred: [] }>();
@@ -74,6 +75,26 @@ async function load() {
     if (!disposed) loading.value = false;
   }
 }
+// Sharing and transferring need a recent sign-in. Ask for it, then run the same change again.
+const verify = ref(false);
+let waiting: (() => void) | undefined;
+function needsSignIn(error: unknown, again: () => void) {
+  if (!(error instanceof Error) || error.message !== 'REAUTH_REQUIRED') return false;
+  waiting = again;
+  verify.value = true;
+  return true;
+}
+function verified() {
+  const again = waiting;
+  waiting = undefined;
+  again?.();
+}
+watch(verify, (shown) => {
+  if (shown || !waiting) return;
+  waiting = undefined;
+  // Cancelled: the browser already flipped a department checkbox, so show the stored state.
+  void load();
+});
 async function change(recipient: string, action: 'grant' | 'revoke') {
   if (busy.value || loading.value || !recipient.trim()) return;
   busy.value = true;
@@ -91,7 +112,7 @@ async function change(recipient: string, action: 'grant' | 'revoke') {
     await load();
     emit('changed');
   } catch (error) {
-    if (!disposed)
+    if (!disposed && !needsSignIn(error, () => void change(recipient, action)))
       failure.value =
         error instanceof Error && error.message === 'VERSION_CONFLICT'
           ? messages.value.conflict
@@ -116,7 +137,7 @@ async function shareDepartment(departmentId: string, shared: boolean) {
     await load();
     emit('changed');
   } catch (error) {
-    if (!disposed)
+    if (!disposed && !needsSignIn(error, () => void shareDepartment(departmentId, shared)))
       failure.value =
         error instanceof Error && error.message === 'VERSION_CONFLICT'
           ? messages.value.conflict
@@ -143,7 +164,7 @@ async function transfer() {
     emit('transferred');
     open.value = false;
   } catch (error) {
-    if (!disposed)
+    if (!disposed && !needsSignIn(error, () => void transfer()))
       failure.value =
         error instanceof Error && error.message === 'VERSION_CONFLICT'
           ? messages.value.conflict
@@ -313,6 +334,13 @@ onUnmounted(() => {
       </p>
       <p class="vault-transfer-confirm-body">{{ messages.transferConfirmBody }}</p>
     </ModuleDialog>
+    <VaultSecretDialog
+      v-if="verify"
+      v-model="verify"
+      :entry="entry"
+      mode="verify"
+      @verified="verified"
+    />
     <template #actions="{ close }">
       <v-btn
         variant="text"

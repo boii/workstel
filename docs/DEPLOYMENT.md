@@ -537,7 +537,9 @@ Commit 5d12c03 shows who logged a Sales CRM activity by name and gives new accou
 
 Deploy order: the migration, then the `workstel-users` function (the previous function rejects the `name` key, so Add user fails if the frontend goes first), then the frontend. GitHub Actions remains blocked by the account billing lock, so CI did not run. Format, lint, tests (including `supabase/tests/staff-names.test.ts` over every migration, the handler name rules and the parser fallback) and `npm run build` passed locally. The activity log and the Add user name check were exercised in demo mode at desktop width; no account was created.
 
-The operator applied the migration, updated the `workstel-users` function and published the frontend; Claude's SSH access was not used, so the backup, the trigger check and the function files were not seen here. The production entry asset `index-CS99265g.js` loads a Sales CRM chunk (`ModuleListPage-BEg32YZ9.js`) that reads `created_by_name`, and the Users page carries the required name field. Neither a real Google sign-up nor a production Add user has been tried, so the trigger has not yet been seen naming an account on the hotel server.
+Correction, 1 January 2027: the `workstel-users` function was not updated at that time. The server still ran the version of 4 November until 1 January 2027 at 22:37 WIB, and that version rejects the `name` key, so Add user must have failed in between.
+
+The operator applied the migration and published the frontend; Claude's SSH access was not used, so the backup, the trigger check and the function files were not seen here. The production entry asset `index-CS99265g.js` loads a Sales CRM chunk (`ModuleListPage-BEg32YZ9.js`) that reads `created_by_name`, and the Users page carries the required name field. Neither a real Google sign-up nor a production Add user has been tried, so the trigger has not yet been seen naming an account on the hotel server.
 
 ## Sales CRM entry report — 9 November 2026
 
@@ -669,8 +671,19 @@ Installed on the hotel server on 1 January 2027 at 22:27 WIB, with the owner's a
 - **A new sign-in feature** needs its path added here first, with a security review.
 - **To go back,** restore `/opt/workstel/backups/lds.template.yaml.pre-auth-allowlist-20270101` and restart the `workstel-envoy` container.
 
-## Recent sign-in for account changes — not released yet
+## Recent sign-in for account changes — 1 January 2027
+
+Released on 1 January 2027 from commit 87daf15, after the server files of commit 13e3842 at 22:37 WIB: the frontend at 22:58 WIB as Pages deployment `aa87bfe5`, then both server files at 22:59 WIB. `scripts/verify-pages-deployment.mjs` passed. Calls without a token, with a broken token, and from another origin are refused as intended. To go back, use Pages deployment `1707e044` and the server files in `/opt/workstel/backups/function-source-20270101T155902Z/`. Do not use Pages deployment `35757a94`: it was built with `npm run build` instead of `npm run build:production`, so its content security policy is too wide; it was live for about 80 seconds. Not tested in production: everything that needs a login, a real phone and Safari.
 
 Creating an account, resetting a password, blocking and unblocking now need a sign-in within the last 10 minutes, as an own password change already did. Users then shows "Sign in again". Password Vault says that the session has ended when Auth refuses the token, instead of blaming the password service.
 
 No migration. Release the frontend first, then `backend/users/handler.ts` and `backend/vault/handler.ts`. In the other order a developer sees the older text, which speaks only of changing a password, until the page is reloaded.
+
+## Recent sign-in for access changes — not released yet
+
+Migration `202701010002_access_recent_sign_in.sql` replaces seven functions and adds one helper, `workstel_private.signed_in_recently()`. It changes no table or stored row. Changing department access, module levels or the developer role, and transferring or sharing a Vault account, then need a sign-in within the last 10 minutes (SEC-23).
+
+- **Order:** the frontend first, then the migration. In the other order the Vault sharing dialog shows a general error instead of asking for the password, until the page is reloaded.
+- **Check before applying it:** the helper reads the sign-in time from `request.jwt.claims`, which PostgREST sets for each request. If the installed PostgREST does not set it, every change above is refused.
+- **Check after applying it:** the ledger holds `202701010002` once, the seven functions kept their owner and execute rights, and `anon`, `authenticated` and `service_role` cannot run the helper.
+- **Rollback:** run `infra/rollback-access-recent-sign-in.sql`. The newer frontend also works without the migration. The file restores the earlier functions with their rights and removes the ledger row, so the migration can be applied again (tested in `supabase/tests/recent-sign-in.test.ts`).

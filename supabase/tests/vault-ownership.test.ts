@@ -57,6 +57,9 @@ test('Vault ownership moves without losing passwords, and department shares are 
     async function as(user: string, role = 'authenticated') {
       await db.exec('reset role');
       await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+      await db.query("select set_config('request.jwt.claims',$1,false)", [
+        JSON.stringify({ amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }] }),
+      ]);
       await db.exec('set role ' + role);
       currentRole = role;
     }

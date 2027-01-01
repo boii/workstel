@@ -64,6 +64,9 @@ test('the platform audit reader returns platform-owned events with names to deve
     async function as(user: string) {
       await db.exec('reset role');
       await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+      await db.query("select set_config('request.jwt.claims',$1,false)", [
+        JSON.stringify({ amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }] }),
+      ]);
       await db.exec('set role authenticated');
     }
     async function rpc(limit: number | null = 100): Promise<RpcResult> {

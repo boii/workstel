@@ -278,10 +278,14 @@ test('every table and server function follows the access and audit rules', async
     for (const file of (await readdir('supabase/migrations')).sort())
       await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
 
-    /** Runs as a browser session: the authenticated role with this account ('' is no account). */
-    const as = async (user: string) => {
+    /** Runs as a browser session: the authenticated role with this account ('' is no account). The
+     *  sign-in is recent unless a time is given. */
+    const as = async (user: string, signedInAt = Math.floor(Date.now() / 1000)) => {
       await db.exec('reset role');
       await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+      await db.query("select set_config('request.jwt.claims',$1,false)", [
+        JSON.stringify({ amr: [{ method: 'password', timestamp: signedInAt }] }),
+      ]);
       await db.exec('set role authenticated');
     };
     const rpc = async (name: string, args: unknown[]) =>
@@ -779,6 +783,35 @@ test('every table and server function follows the access and audit rules', async
         }
       },
     );
+
+    await t.test('SEC-23: an old sign-in cannot give access', async () => {
+      const hourAgo = Math.floor(Date.now() / 1000) - 3600;
+      const asked: string[] = [];
+      for (const { name, args, first } of allowed) {
+        await db.exec('reset role;begin');
+        await as(users.manager);
+        if (first) assert.equal((await rpc(name, first)).error, undefined, name);
+        const before = await storedData();
+        await as(users.manager, hourAgo);
+        const { error } = await rpc(name, args);
+        if (error) {
+          assert.equal(error, 'REAUTH_REQUIRED', name);
+          assert.deepEqual(await storedData(), before, name + ' changes nothing');
+          asked.push(name);
+        }
+        await db.exec('reset role;rollback');
+      }
+      // A new function that gives access belongs in this list.
+      assert.deepEqual([...new Set(asked)].sort(), [
+        'vault_admin_transfer_accounts',
+        'vault_set_department_share',
+        'vault_set_share',
+        'vault_transfer_owner',
+        'workstel_admin_set_developer',
+        'workstel_admin_set_membership',
+        'workstel_admin_set_module_level',
+      ]);
+    });
 
     await t.test('SEC-16: newer module events never push platform events out', async () => {
       await db.exec('reset role;begin');
