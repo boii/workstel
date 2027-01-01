@@ -784,14 +784,18 @@ test('every table and server function follows the access and audit rules', async
       await db.exec('reset role;begin');
       await db.query(
         `insert into workstel_private.audit_events(actor_id,hotel_id,department_id,action,outcome,occurred_at)
-         select $1,$2,$3,a.action,'success',now()+n*interval '1 second' from unnest(array['vault.list','platformish.read']) a(action), generate_series(1,110) n`,
+         select $1,$2,$3,a.action,'success',now()+n*interval '1 second' from unnest(array['vault.list','platformish.read','session.access','staff.accessory.read']) a(action), generate_series(1,110) n`,
         [users.manager, hotel, department],
       );
       await as(users.manager);
       const events = (await rpc('workstel_admin_list_audit', [100])).data!;
       await db.exec('rollback');
       assert.ok(events.length > 0);
-      assert.ok(events.every((event) => String(event.action).startsWith('platform.')));
+      assert.ok(
+        events.every((event) =>
+          /^(?:platform|staff\.access|staff\.module-access)\./.test(String(event.action)),
+        ),
+      );
     });
 
     await t.test(

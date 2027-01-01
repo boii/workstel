@@ -651,3 +651,7 @@ Frontend configuration only, no migration. Production sent every file under `/as
 
 - `public/assets/404.html` is required. Without it Pages answers a missing `/assets/` file with `index.html` and status 200, and browsers would keep that page for a year under a script's name. A visit during a deployment, or a rollback, could then leave someone with a broken app. With the file, a missing asset is an uncached 404. Do not add a top-level `404.html`: that would turn off the fallback that opens module addresses such as `/bin-card`.
 - `scripts/verify-pages-deployment.mjs` now checks both, so it fails against releases from before this change, including after a rollback to one of them.
+
+## Audit log names people — 1 January 2027 (not released yet)
+
+Migration `202701010001_platform_audit_people.sql` replaces two functions and changes no table or stored row. Release the frontend first, then apply the migration: the new page also works with the old function (short IDs, no access changes), but the old page refuses the new events and shows "Request failed" until it is reloaded. To go back, run the `workstel_admin_list_audit` definition from `202611050001_platform_audit.sql` again before rolling back the frontend.

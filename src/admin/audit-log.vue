@@ -6,10 +6,12 @@ import en from './locales/en';
 import id from './locales/id';
 import { authenticatedRpc, parseAudit } from './audit-api';
 import type { AuditEvent } from './audit-api';
-import { locale } from '../i18n';
+import { actorName, auditSentence, targetName } from './audit-text';
+import { locale, translate } from '../i18n';
+import { modules as registry } from '../modules/registry';
 import { demoAuditEvents } from './demo-audit';
 
-// Platform events only (workstel_admin_list_audit). Module events stay in each module's reader.
+// Platform-owned events only (workstel_admin_list_audit). Module events stay in each module's reader.
 const props = defineProps<{ demo: boolean }>();
 const messages = computed(() => (locale.value === 'id' ? id : en));
 
@@ -24,6 +26,8 @@ const outcomes = computed(() => [
   { value: 'success', title: messages.value.success },
   { value: 'denied', title: messages.value.denied },
 ]);
+const moduleTitle = (id: string) => translate(registry.find((m) => m.id === id)?.title ?? id);
+const sentence = (event: AuditEvent) => auditSentence(event, messages.value, moduleTitle);
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase();
   return events.value.filter(
@@ -31,7 +35,14 @@ const filtered = computed(() => {
       (outcome.value === 'all' || event.outcome === outcome.value) &&
       (!query ||
         [
+          sentence(event)
+            .map((part) => part.text)
+            .join(''),
           event.action,
+          event.actor_name,
+          event.actor_email,
+          event.target_name,
+          event.target_email,
           event.actor_id,
           event.actor_database_role,
           event.resource_id,
@@ -88,6 +99,7 @@ function scopeName(event: AuditEvent) {
       : event.department_name;
   return event.hotel_name ?? messages.value.platform;
 }
+const person = (name: string, email: string | null) => (email ? name + ' · ' + email : name);
 function date(value: string) {
   return new Intl.DateTimeFormat(locale.value, {
     dateStyle: 'medium',
@@ -175,13 +187,13 @@ function date(value: string) {
       >
         <details class="admin-audit-event">
           <summary :title="messages.auditDetails">
-            <!-- Long action names break after a dot, never inside a word. -->
-            <strong class="admin-audit-action"
-              ><template
-                v-for="(part, index) in event.action.split('.')"
+            <span class="admin-audit-action"
+              ><component
+                :is="part.strong ? 'strong' : 'span'"
+                v-for="(part, index) in sentence(event)"
                 :key="index"
-                ><template v-if="index">.<wbr /></template>{{ part }}</template
-              ></strong
+                >{{ part.text }}</component
+              ></span
             >
             <time
               class="admin-audit-time"
@@ -189,13 +201,6 @@ function date(value: string) {
               >{{ date(event.occurred_at) }}</time
             >
             <span class="admin-audit-scope-name">{{ scopeName(event) }}</span>
-            <span
-              class="admin-audit-actor"
-              :title="event.actor_id ?? event.actor_database_role"
-              >{{
-                event.actor_id ? event.actor_id.slice(0, 8) + '…' : event.actor_database_role
-              }}</span
-            >
             <span
               class="admin-audit-outcome"
               :class="'admin-audit-outcome--' + event.outcome"
@@ -212,11 +217,19 @@ function date(value: string) {
             <dt>{{ messages.auditWhen }}</dt>
             <dd>{{ date(event.occurred_at) }}</dd>
             <dt>{{ messages.actor }}</dt>
-            <dd>{{ event.actor_id ?? event.actor_database_role }}</dd>
+            <dd>{{ person(actorName(event, messages), event.actor_email) }}</dd>
+            <template v-if="event.resource_id">
+              <dt>{{ messages.affected }}</dt>
+              <dd>{{ person(targetName(event, messages), event.target_email) }}</dd>
+            </template>
             <dt>{{ messages.scope }}</dt>
             <dd>{{ scopeName(event) }}</dd>
+            <dt>{{ messages.auditAction }}</dt>
+            <dd>{{ event.action }}</dd>
+            <dt>{{ messages.actorId }}</dt>
+            <dd>{{ event.actor_id ?? event.actor_database_role }}</dd>
             <template v-if="event.resource_id">
-              <dt>{{ messages.resource }}</dt>
+              <dt>{{ messages.affectedId }}</dt>
               <dd>{{ event.resource_id }}</dd>
             </template>
             <dt>{{ messages.correlation }}</dt>
@@ -258,7 +271,7 @@ function date(value: string) {
 }
 .admin-audit-event summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) 150px minmax(60px, 0.5fr) 95px 80px 18px;
+  grid-template-columns: minmax(0, 1.6fr) 150px minmax(60px, 0.6fr) 80px 18px;
   gap: var(--workstel-space-3);
   align-items: center;
   min-height: var(--workstel-row-sm);
@@ -279,23 +292,19 @@ function date(value: string) {
 }
 .admin-audit-action {
   font-size: var(--workstel-font-sm);
+  overflow-wrap: anywhere;
+}
+.admin-audit-action strong {
   font-weight: var(--workstel-weight-semibold);
-  overflow-wrap: break-word;
 }
 .admin-audit-time,
-.admin-audit-scope-name,
-.admin-audit-actor {
+.admin-audit-scope-name {
   color: var(--workstel-text-secondary);
   font-size: var(--workstel-font-xs);
   overflow-wrap: anywhere;
 }
 .admin-audit-time {
   font-family: 'Noto Sans', sans-serif;
-}
-.admin-audit-actor {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .admin-audit-outcome {
   display: inline-flex;
@@ -364,17 +373,14 @@ function date(value: string) {
     grid-column: 1;
     grid-row: 2;
   }
+  /* Its own line: a long department name would squeeze the sentence above. */
   .admin-audit-scope-name {
-    grid-column: 2;
-    grid-row: 2;
-    text-align: right;
+    grid-column: 1 / 3;
+    grid-row: 3;
   }
   .admin-audit-chevron {
     grid-column: 3;
-    grid-row: 1 / 3;
-  }
-  .admin-audit-actor {
-    display: none;
+    grid-row: 1 / 4;
   }
   .admin-audit-details {
     grid-template-columns: 115px minmax(0, 1fr);

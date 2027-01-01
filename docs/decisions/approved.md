@@ -63,3 +63,15 @@ The owner asked for roles that are easier to give, without over-engineering, and
 - **Developer** stays a separate right and is not one of the roles.
 - **Hidden without the right.** Password Vault, and its part of Help, is shown only to staff who may read it or view its activity.
 - **Not built:** a role editor, approval steps for access requests, and department heads who manage users.
+
+## Audit log names people and shows access changes — 1 January 2027
+
+Rule: SEC-16.
+
+The owner asked for the audit log to show names or emails instead of IDs, and plain sentences instead of action codes ("Budi changed the access of Sari"). Until now a developer saw only the first characters of an ID.
+
+- **Names.** `workstel_admin_list_audit` adds the display name (or the part of the email before @) and the email of the actor and the affected user. Developers only; Users already shows them these emails. Names are the current ones, looked up when the log is read. The stored events keep IDs only.
+- **Access changes.** The reader now includes `staff.access.*` and `staff.module-access.*`. These events were always recorded and platform-owned (SEC-15), but the log left them out, although its own text said that it showed staff access.
+- **Own password changes** are recorded again. The server function and the database used different names for the action, so the event was dropped.
+- **Sentences** are made in the browser. An action without a sentence shows its code. The code and the IDs stay in the details.
+- **Not built:** what a right changed from and to, which module a module-access change was about (the event does not hold it), Load more, and sign-in history.

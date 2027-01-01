@@ -19,3 +19,12 @@ The only approved access to another module's data or to profile fields (MOD-11, 
 - **Allowed:** `sales_activities_list` adds `created_by_name` through `workstel_private.staff_display_name(user)` (migration `202611090002_staff_names`).
 - **Data:** the display name only, or the part of the email before @ when none is set; never the job title, extension or locale.
 - **Permission:** the existing Sales CRM read grant for the account's hotel and department, which already exposed the logger's email. The manager-only `sales_entry_report` (migration `202611090003`) uses the same display name for the people and entries it lists, under the Sales CRM manage grant.
+
+## Profile display names in the platform audit log — 1 January 2027
+
+- **Source:** the platform profile (`workstel_private.user_profiles`) and the account email.
+- **Consumer:** the platform audit log (`src/admin`).
+- **Purpose:** show who did something, and for whom, by name instead of by ID.
+- **Allowed:** `workstel_admin_list_audit` adds `actor_name` and `target_name` through `workstel_private.staff_display_name(user)`, and `actor_email` and `target_email` (migration `202701010001_platform_audit_people`).
+- **Data:** the display name, or the part of the email before @ when none is set, and the email; never the job title, extension or locale.
+- **Permission:** platform developers, who already read every user's email in Users.
