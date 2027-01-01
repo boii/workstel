@@ -265,6 +265,10 @@ export const english = {
   userRoleConfirmBody:
     'Every module this user has in the department gets this role. The rights per module are lost.',
   userRoleConfirm: 'Use this role',
+  userActivityConfirmTitle: 'Remove Password Vault?',
+  userActivityConfirmBody:
+    'The right to view Vault activity is removed too. Selecting Vault again does not bring it back.',
+  userActivityConfirm: 'Remove access',
   userFilterModule: 'Module',
   userSaved: 'Saved.',
   userCreateHint:
@@ -589,6 +593,10 @@ export const indonesian: Record<MessageKey, string> = {
   userRoleConfirmBody:
     'Semua modul pengguna ini di departemen tersebut memakai peran ini. Pengaturan per modul akan hilang.',
   userRoleConfirm: 'Pakai peran ini',
+  userActivityConfirmTitle: 'Cabut akses Password Vault?',
+  userActivityConfirmBody:
+    'Hak melihat aktivitas Vault ikut dicabut. Memilih Vault lagi tidak mengembalikannya.',
+  userActivityConfirm: 'Cabut akses',
   userFilterModule: 'Modul',
   userSaved: 'Tersimpan.',
   userCreateHint:

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasModule, roleChange, storedRole, vaultFlags, vaultLevel } from './access-roles';
+import {
+  hasModule,
+  roleChange,
+  shownRole,
+  storedRole,
+  vaultFlags,
+  vaultLevel,
+} from './access-roles';
 import type { Membership, ModuleLevel, UserRecord } from './users-api';
 
 const off = { canRead: false, canWrite: false, canArchive: false, canAudit: false };
@@ -89,6 +96,25 @@ test('every role reads back as itself after it is applied', () => {
       );
       assert.equal(storedRole(user(grants, membership), 'd'), role);
     }
+});
+
+test('a choice that the stored rights do not carry is never shown', () => {
+  // Vault only: a failed save leaves the old rights, and the old role must come back.
+  assert.equal(shownRole(user({}, staffVault), 'd', 'read'), 'write');
+  assert.equal(shownRole(user({}, { canRead: true }), 'd', 'write'), 'read');
+  assert.equal(shownRole(user({}, { canRead: true }), 'd', 'manage'), 'read');
+  assert.equal(shownRole(user({ vehicle: 'read' }), 'd', 'manage'), 'read');
+  assert.equal(shownRole(user({ vehicle: 'read' }, staffVault), 'd', 'write'), 'custom');
+  assert.equal(shownRole(user({}, { canAudit: true }), 'd', 'write'), 'custom');
+  assert.equal(shownRole(user({}, staffVault), 'd', 'none'), 'write');
+});
+
+test('a choice is remembered where the stored rights cannot tell roles apart', () => {
+  assert.equal(shownRole(user({}, staffVault), 'd', 'manage'), 'manage');
+  assert.equal(shownRole(user({}, staffVault), 'd'), 'write');
+  for (const role of ['read', 'write', 'manage'] as const)
+    assert.equal(shownRole(user({}), 'd', role), role);
+  assert.equal(shownRole(null, 'd', 'write'), 'write');
 });
 
 test('no access and restoring custom rights keep the stored rights', () => {

@@ -62,6 +62,24 @@ export function storedRole(user: UserRecord | null, departmentId: string): Acces
   return vault === 'none' || vault === expected ? level : 'custom';
 }
 
+/**
+ * The role to show. Some choices leave no trace in the rights: without any module there is
+ * nothing to read a role from, and Vault alone is the same for Staff and Supervisor. Only then
+ * does the last choice count, and only while it agrees with the stored rights, so a role that
+ * failed to save is never shown.
+ */
+export function shownRole(
+  user: UserRecord | null,
+  departmentId: string,
+  choice?: ModuleLevel,
+): AccessRole {
+  const stored = storedRole(user, departmentId);
+  if (!choice || choice === 'none' || stored === 'custom') return stored;
+  if (grantsOf(user, departmentId).length) return stored;
+  const vault = moduleLevel(user, departmentId, vaultId);
+  return vault === 'none' || vault === (choice === 'manage' ? 'write' : choice) ? choice : stored;
+}
+
 export interface RoleChange {
   levels: { moduleId: string; level: ModuleLevel }[];
   membership: MembershipInput;

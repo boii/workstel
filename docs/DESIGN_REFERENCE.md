@@ -351,5 +351,5 @@ Approved by the owner as a correction within the baseline. Colours, layout and c
 Approved by the owner; the roles are described in [approved policies](decisions/approved.md#three-access-roles--1-january-2027).
 
 - **Manage user:** each department has one Role select (180px; on phones 164px, or below the name when the name is long) and a checkbox per module. "Set per module" replaces the checkboxes with a role select per module and adds the Vault activity right. A department with different rights opens in that view and shows "Custom".
-- **Saving:** a change saves at once. Only replacing custom rights with one role asks first, because the earlier rights cannot be brought back with Undo.
+- **Saving:** a change saves at once. Two changes ask first, because the earlier rights cannot be brought back with Undo: replacing custom rights with one role, and removing Password Vault from someone who can view its activity. A change that fails or is cancelled shows the stored rights again.
 - **Users list:** a Module filter beside Status and Department. With a department chosen, it lists who has the module in that department. The page uses the shared `list-toolbar.css`.

@@ -13,6 +13,7 @@ Known on 26 December 2026. Fix an entry with the next change to that page, then 
 - **Touch size of buttons** (UI-21): menu items in `ActionMenu` are 40px high on phones and tablets, and so are the language buttons in Settings on a tablet; the role chips in the AC Care areas dialog are smaller still.
 - **Touch size of the logo** (UI-28): the Workstel wordmark link in the header is 30 to 43px high on phones and tablets.
 - **Focus after a dialog** (UI-23): after Escape in a `ModuleDialog` the focus goes to the page, not to the control that opened it. Seen in AC Care and Casual Attendance on 31 December 2026; fix it once in `ModuleDialog`.
+- **Escape while a message shows** (UI-23): a `ModuleDialog` does not close with Escape while a snackbar is visible, for example after a failed save in Users; Close works, and so does Escape a few seconds later. Seen on 1 January 2027; fix it once for the app's snackbar.
 - **Icon buttons without a `title`** (CMP-20): Close in `ModuleDialog`, seven buttons in `App.vue`, and one each in the Sales CRM account detail and the Vault account list. They do have an `aria-label`.
 - **Search length** (CMP-04): AC Care (80), Casual Attendance (80 and 100), Vehicle Checklist (100) and Users (254) differ from 150; the dashboard and Vault have no limit. Room Turnaround keeps 10, because it searches room numbers.
 - **Breakpoints** (UI-05): Sales CRM has one at 900px for its summary tiles, and `src/styles.css` has one at 360px next to the 359px rule.

@@ -59,7 +59,7 @@ The owner asked for roles that are easier to give, without over-engineering, and
 
 - **Roles.** Viewer, Staff and Supervisor (Indonesian: Pemantau, Staf, Supervisor) are the names of the levels the server already stores: read, write and manage. A user gets one role per department and the modules they use there. Rights can still be set per module; a department whose modules differ shows "Custom".
 - **No server change.** A role is not stored. It is read back from the rights, and the server keeps checking those. Existing rights stay as they are until a developer chooses a role.
-- **Password Vault.** Viewer reads; Staff and Supervisor also edit and archive their own accounts. Viewing Vault activity stays a separate right that no role grants. Accounts stay private to their owner.
+- **Password Vault.** Viewer reads; Staff and Supervisor also edit and archive their own accounts. Viewing Vault activity stays a separate right that no role grants. It needs Vault: it can no longer be newly given to someone without Vault, and it ends when Vault is removed. Users asks first and says so. Accounts stay private to their owner.
 - **Developer** stays a separate right and is not one of the roles.
-- **Hidden without the right.** Password Vault is shown only to staff who may read it or view its activity.
+- **Hidden without the right.** Password Vault, and its part of Help, is shown only to staff who may read it or view its activity.
 - **Not built:** a role editor, approval steps for access requests, and department heads who manage users.

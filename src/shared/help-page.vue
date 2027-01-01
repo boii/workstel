@@ -19,12 +19,15 @@ const vaultTips = computed<MessageKey[]>(() =>
     ? ['helpVaultScope', 'helpVault1', 'helpVault2', 'helpVault3']
     : ['helpVaultScope', 'helpVault1', 'helpVault2', 'helpVault3', 'helpVault4'],
 );
+const vaultFaq: [MessageKey, MessageKey][] = [
+  ['faqPersonalQ', 'faqPersonalA'],
+  ['faqPasswordQ', 'faqPasswordA'],
+];
 const faq = computed<[MessageKey, MessageKey][]>(() => [
   ['faqComingQ', 'faqComingA'],
   ['faqAccessQ', 'faqAccessA'],
   ['faqSessionQ', props.demo ? 'temporaryData' : 'faqSessionA'],
-  ['faqPersonalQ', 'faqPersonalA'],
-  ['faqPasswordQ', 'faqPasswordA'],
+  ...(props.vaultAvailable ? vaultFaq : []),
   ['faqLanguageQ', 'faqLanguageA'],
 ]);
 const copyState = ref<'idle' | 'copied' | 'failed'>('idle');
@@ -75,6 +78,7 @@ async function copyVersion() {
       </v-card>
 
       <v-card
+        v-if="vaultAvailable"
         tag="section"
         class="help-card"
         aria-labelledby="help-vault"
@@ -100,7 +104,6 @@ async function copyVersion() {
           />{{ t('helpVaultWarning') }}
         </p>
         <v-btn
-          v-if="vaultAvailable"
           variant="text"
           color="primary"
           append-icon="mdi-chevron-right"

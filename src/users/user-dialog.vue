@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { dialogWidth } from '../shared/dialog-widths';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import ModuleDialog from '../shared/module-dialog.vue';
 import { t, translate } from '../i18n';
 import type { MessageKey } from '../i18n';
@@ -9,6 +9,7 @@ import {
   membershipOf,
   moduleLevel,
   roleChange,
+  shownRole,
   storedRole,
   vaultFlags,
   vaultId,
@@ -51,17 +52,33 @@ const saved = ref(false);
 const status = computed(() =>
   t(pending.value.size ? 'userSaving' : saved.value ? 'userAllSaved' : 'userAutosave'),
 );
-const confirm = ref<'block' | 'reset' | 'vault' | 'role' | null>(null);
+const confirm = ref<'block' | 'reset' | 'vault' | 'role' | 'activity' | null>(null);
 // Vault offboarding: what the user owns, and where it should go.
 const owned = ref<OwnedVaultAccount[] | null>(null);
 const vaultTarget = ref<string | null>(null);
 const vaultResult = ref<VaultTransferResult | null>(null);
-// Without a module there are no rights to read the role from, and Vault alone is the same for
-// Staff and Supervisor, so the choice is remembered here until a module carries it.
+// The last role chosen per department, for the cases that shownRole cannot read from the rights.
 const chosen = ref<Record<string, ModuleLevel>>({});
 // Departments whose rights are being set per module.
 const detailed = ref(new Set<string>());
-const pendingRole = ref<{ department: DepartmentRef; role: ModuleLevel } | null>(null);
+// An access change that waits for confirmation.
+const pendingChange = shallowRef<{
+  subject: string;
+  losesActivity: boolean;
+  apply: () => void;
+} | null>(null);
+// A browser flips a checkbox before the change is saved. When the stored right stays as it was
+// (a cancelled or failed change) nothing redraws it, so it is set back to the state shown.
+const content = ref<HTMLElement | null>(null);
+watch(
+  [confirm, pending],
+  () => {
+    content.value?.querySelectorAll('input').forEach((input) => {
+      if (input.type === 'checkbox') input.checked = !!input.closest('.v-selection-control--dirty');
+    });
+  },
+  { flush: 'post' },
+);
 async function loadOwned() {
   owned.value = null;
   vaultResult.value = null;
@@ -122,12 +139,8 @@ const moduleTitle = (id: string) => translate(registry.find((m) => m.id === id)?
 const level = (departmentId: string, moduleId: string) =>
   moduleLevel(props.user, departmentId, moduleId);
 const isMember = (departmentId: string) => membershipOf(props.user, departmentId).enabled;
-function role(departmentId: string): AccessRole {
-  const stored = storedRole(props.user, departmentId);
-  const open =
-    stored === 'custom' || props.modules.some((id) => level(departmentId, id) !== 'none');
-  return open ? stored : (chosen.value[departmentId] ?? stored);
-}
+const role = (departmentId: string) =>
+  shownRole(props.user, departmentId, chosen.value[departmentId]);
 const showsDetail = (departmentId: string) =>
   role(departmentId) === 'custom' || detailed.value.has(departmentId);
 // "Custom" is offered only where it already is the stored state, never as a choice to make.
@@ -185,18 +198,25 @@ async function saveRole(departmentId: string, value: AccessRole) {
   await props.api.setMembership(user.id, departmentId, membership);
 }
 function applyRole(departmentId: string, value: AccessRole) {
-  if (value !== 'none' && value !== 'custom') {
-    chosen.value = { ...chosen.value, [departmentId]: value };
-    toggleDetail(departmentId, false);
-  }
-  void save(departmentId, () => saveRole(departmentId, value));
+  const single = value !== 'none' && value !== 'custom';
+  if (single) toggleDetail(departmentId, false);
+  void save(departmentId, async () => {
+    await saveRole(departmentId, value);
+    if (single) chosen.value = { ...chosen.value, [departmentId]: value };
+  });
 }
 function setRole(department: DepartmentRef, value: AccessRole) {
   const current = isMember(department.id) ? role(department.id) : 'none';
   if (value === current) return;
   // One role over rights that differ per module cannot be undone, so it asks first.
   if (value !== 'none' && value !== 'custom' && role(department.id) === 'custom') {
-    pendingRole.value = { department, role: value };
+    pendingChange.value = {
+      subject: department.name + ': ' + t(roleKeys[value]),
+      losesActivity:
+        membershipOf(props.user, department.id).canAudit &&
+        !roleChange(props.user, department.id, value).membership.canAudit,
+      apply: () => applyRole(department.id, value),
+    };
     confirm.value = 'role';
     return;
   }
@@ -219,21 +239,39 @@ function saveLevel(departmentId: string, moduleId: string, value: ModuleLevel) {
       : props.api.setModuleLevel(props.user!.id, departmentId, moduleId, value),
   );
 }
-// A selected module gets the department's role.
-function setModule(departmentId: string, moduleId: string, selected: boolean) {
-  const current = role(departmentId);
-  if (current === 'custom' || current === 'none') return;
-  chosen.value = { ...chosen.value, [departmentId]: current };
-  saveLevel(departmentId, moduleId, selected ? current : 'none');
+// Losing Vault also ends the separate Vault activity right, which selecting Vault again does
+// not bring back, so that asks first.
+function withActivity(
+  department: DepartmentRef,
+  moduleId: string,
+  value: ModuleLevel,
+  apply: () => void,
+) {
+  const { canAudit } = membershipOf(props.user, department.id);
+  if (moduleId !== vaultId || value !== 'none' || !canAudit) return apply();
+  pendingChange.value = { subject: department.name, losesActivity: true, apply };
+  confirm.value = 'activity';
 }
-function setLevel(departmentId: string, moduleId: string, value: AccessRole) {
+// A selected module gets the department's role.
+function setModule(department: DepartmentRef, moduleId: string, selected: boolean) {
+  const current = role(department.id);
+  if (current === 'custom' || current === 'none') return;
+  const value = selected ? current : 'none';
+  withActivity(department, moduleId, value, () => {
+    chosen.value = { ...chosen.value, [department.id]: current };
+    saveLevel(department.id, moduleId, value);
+  });
+}
+function setLevel(department: DepartmentRef, moduleId: string, value: AccessRole) {
   if (value === 'custom') return;
-  // Keeps the per-module view open when the rights happen to become equal.
-  toggleDetail(departmentId, true);
-  chosen.value = Object.fromEntries(
-    Object.entries(chosen.value).filter(([id]) => id !== departmentId),
-  );
-  saveLevel(departmentId, moduleId, value);
+  withActivity(department, moduleId, value, () => {
+    // Keeps the per-module view open when the rights happen to become equal.
+    toggleDetail(department.id, true);
+    chosen.value = Object.fromEntries(
+      Object.entries(chosen.value).filter(([id]) => id !== department.id),
+    );
+    saveLevel(department.id, moduleId, value);
+  });
 }
 function setVaultActivity(departmentId: string, value: boolean) {
   toggleDetail(departmentId, true);
@@ -258,8 +296,8 @@ async function confirmAction() {
     await transferVault();
     return;
   }
-  if (action === 'role') {
-    if (pendingRole.value) applyRole(pendingRole.value.department.id, pendingRole.value.role);
+  if (action === 'role' || action === 'activity') {
+    pendingChange.value?.apply();
     return;
   }
   if (action === 'block') {
@@ -302,13 +340,17 @@ const confirmText = computed(() => {
       body: 'userRoleConfirmBody',
       action: 'userRoleConfirm',
     },
+    activity: {
+      title: 'userActivityConfirmTitle',
+      body: 'userActivityConfirmBody',
+      action: 'userActivityConfirm',
+    },
   };
   return texts[confirm.value ?? 'reset'];
 });
-const confirmSubject = computed(() =>
-  confirm.value === 'role' && pendingRole.value
-    ? pendingRole.value.department.name + ': ' + t(roleKeys[pendingRole.value.role])
-    : (props.user?.email ?? ''),
+const changesAccess = computed(() => confirm.value === 'role' || confirm.value === 'activity');
+const confirmSubject = computed(
+  () => (changesAccess.value && pendingChange.value?.subject) || (props.user?.email ?? ''),
 );
 </script>
 <template>
@@ -320,7 +362,10 @@ const confirmSubject = computed(() =>
     :busy="busy || pending.size > 0"
     :width="dialogWidth['4xl']"
   >
-    <template v-if="user">
+    <div
+      v-if="user"
+      ref="content"
+    >
       <section
         class="user-section"
         aria-labelledby="user-departments"
@@ -372,7 +417,7 @@ const confirmSubject = computed(() =>
                     :label="moduleTitle(moduleId)"
                     :disabled="locked(department.id)"
                     hide-details
-                    @update:model-value="(value) => setLevel(department.id, moduleId, value)"
+                    @update:model-value="(value) => setLevel(department, moduleId, value)"
                   />
                 </div>
                 <v-checkbox
@@ -397,7 +442,7 @@ const confirmSubject = computed(() =>
                     color="primary"
                     density="compact"
                     hide-details
-                    @update:model-value="(value) => setModule(department.id, moduleId, !!value)"
+                    @update:model-value="(value) => setModule(department, moduleId, !!value)"
                   />
                 </div>
                 <p
@@ -555,17 +600,23 @@ const confirmSubject = computed(() =>
           </template>
         </div>
       </section>
-    </template>
+    </div>
     <ModuleDialog
       :model-value="!!confirm"
       :title="t(confirmText.title)"
       :confirm-label="t(confirmText.action)"
-      :destructive="confirm === 'block'"
+      :destructive="confirm === 'block' || confirm === 'activity'"
       @update:model-value="confirm = null"
       @confirm="confirmAction"
     >
       <p>
         <strong>{{ confirmSubject }}</strong> — {{ t(confirmText.body) }}
+      </p>
+      <p
+        v-if="confirm === 'role' && pendingChange?.losesActivity"
+        class="user-confirm-warning"
+      >
+        {{ t('userActivityConfirmBody') }}
       </p>
       <p
         v-if="confirm === 'block' && owned && owned.length"
