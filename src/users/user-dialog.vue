@@ -6,6 +6,7 @@ import { t, translate } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { modules as registry } from '../modules/registry';
 import {
+  departmentModules,
   membershipOf,
   moduleLevel,
   roleChange,
@@ -32,6 +33,7 @@ const props = defineProps<{
   users: UserRecord[];
   departments: DepartmentRef[];
   modules: string[];
+  moduleDepartments: Record<string, string[]>;
   selfId: string;
   api: UsersApi;
   /** Reloads the directory; resolves once the props carry the saved state. */
@@ -134,7 +136,7 @@ const roleKeys: Record<AccessRole, MessageKey> = {
 };
 const roleItems = (roles: AccessRole[]) =>
   roles.map((role) => ({ value: role, title: t(roleKeys[role]) }));
-const accessModules = computed(() => [vaultId, ...props.modules]);
+const modulesOf = (department: DepartmentRef) => departmentModules(props.user, department, props);
 const moduleTitle = (id: string) => translate(registry.find((m) => m.id === id)?.title ?? id);
 const level = (departmentId: string, moduleId: string) =>
   moduleLevel(props.user, departmentId, moduleId);
@@ -410,7 +412,7 @@ const confirmSubject = computed(
                 </p>
                 <div class="user-modules">
                   <v-select
-                    v-for="moduleId in accessModules"
+                    v-for="moduleId in modulesOf(department)"
                     :key="moduleId"
                     :model-value="level(department.id, moduleId)"
                     :items="moduleRoles(department.id, moduleId)"
@@ -434,7 +436,7 @@ const confirmSubject = computed(
               <template v-else>
                 <div class="user-modules">
                   <v-checkbox
-                    v-for="moduleId in accessModules"
+                    v-for="moduleId in modulesOf(department)"
                     :key="moduleId"
                     :model-value="level(department.id, moduleId) !== 'none'"
                     :label="moduleTitle(moduleId)"
@@ -446,7 +448,7 @@ const confirmSubject = computed(
                   />
                 </div>
                 <p
-                  v-if="accessModules.every((id) => level(department.id, id) === 'none')"
+                  v-if="modulesOf(department).every((id) => level(department.id, id) === 'none')"
                   class="user-note"
                 >
                   {{ t('userModulesNone') }}

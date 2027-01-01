@@ -691,3 +691,14 @@ Migration `202701010002_access_recent_sign_in.sql` replaces seven functions and 
 - **Check before applying it:** the helper reads the sign-in time from `request.jwt.claims`, which PostgREST sets for each request. If the installed PostgREST does not set it, every change above is refused.
 - **Check after applying it:** the ledger holds `202701010002` once, the seven functions kept their owner and execute rights, and `anon`, `authenticated` and `service_role` cannot run the helper. Then a developer who has just signed in changes one right in Users and changes it back. If Users still asks to sign in again, run the rollback.
 - **Rollback:** run `infra/rollback-access-recent-sign-in.sql`. The newer frontend also works without the migration. The file restores the earlier functions with their rights and removes the ledger row, so the migration can be applied again (tested in `supabase/tests/recent-sign-in.test.ts`).
+
+## Departments that use a module — 2 January 2027
+
+Not released yet.
+
+Migration `202701020001_module_departments.sql` adds the column `installed_modules.department_codes`, fills it for four modules and replaces two functions. It changes no access and no record. A module can then be newly given only in the departments that use it (MOD-33).
+
+- **Check before applying it:** run `infra/check-module-departments.sql`. It is read-only and shows counts only. Stop when it reports a missing department. When it reports access or records outside the list, the owner decides first what happens to them; they keep working after the migration.
+- **Order:** the frontend first, then the migration. The newer frontend shows every module until the migration is there. In the other order the older page still offers every module and shows a general error when the server refuses one.
+- **Check after applying it:** the ledger holds `202701020001` once, four modules have a list, both functions kept their owner and execute rights, and the number of rows in `module_access` did not change. Then a developer opens Users and sees only the listed modules in a department.
+- **Rollback:** run `infra/rollback-module-departments.sql`. The newer frontend also works without the migration. The file restores both functions, removes the column and the ledger row, and the migration can be applied again (tested in `supabase/tests/module-departments.test.ts`). `infra/grant-module-access.sql` reads the column, so use its earlier version after a rollback.

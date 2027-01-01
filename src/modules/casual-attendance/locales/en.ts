@@ -99,6 +99,7 @@ export default {
   name: 'Full name',
   namePlaceholder: 'Example: Rina Kartika',
   origin: 'Origin (agency or school)',
+  originHint: 'Optional.',
   originPlaceholder: 'Example: PT Mitra Kerja',
   startDate: 'Start',
   endDate: 'End',

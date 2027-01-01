@@ -254,6 +254,9 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--workstel-space-3_5);
 }
+.vault-form-grid > :only-child {
+  grid-column: 1 / -1;
+}
 .vault-field-hint {
   font-size: var(--workstel-font-xs);
   color: var(--workstel-text-secondary);

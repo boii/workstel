@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { hasDepartmentChoice } from '../../../shared/department-choice';
 import ModuleDialog from '../../../shared/module-dialog.vue';
 import { errorMessage, unitKeys, useBinCardMessages } from '../composables/useBinCardMessages';
 import { stockUnits } from '../types';
@@ -27,6 +28,12 @@ const saving = ref(false);
 const failure = ref('');
 const initial = ref('');
 const dirty = computed(() => JSON.stringify(draft.value) !== initial.value);
+const departmentChoice = computed(() =>
+  hasDepartmentChoice(
+    props.departments.map((d) => d.id),
+    props.item?.departmentId,
+  ),
+);
 watch(open, (value) => {
   if (!value) return;
   const item = props.item;
@@ -147,6 +154,8 @@ const fieldError = (field: ItemField) =>
         v-model="draft.location"
         :disabled="saving"
         :placeholder="messages.locationPlaceholder"
+        :hint="messages.locationHint"
+        persistent-hint
         maxlength="100"
         :error-messages="fieldError('location')"
       />
@@ -164,10 +173,11 @@ const fieldError = (field: ItemField) =>
             maxlength="15"
             placeholder="0"
             :hint="messages.minQuantityHint"
+            persistent-hint
             :error-messages="fieldError('minQuantity')"
           />
         </div>
-        <div>
+        <div v-if="departmentChoice">
           <label
             for="bin-item-departmentId"
             class="field-label"
@@ -212,6 +222,9 @@ const fieldError = (field: ItemField) =>
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--workstel-space-3);
+}
+.bin-form-grid > :only-child {
+  grid-column: 1 / -1;
 }
 .bin-first-label {
   margin-top: 0;

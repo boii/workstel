@@ -1,4 +1,11 @@
-import type { Membership, MembershipInput, ModuleLevel, UserRecord } from './users-api';
+import type {
+  DepartmentRef,
+  Membership,
+  MembershipInput,
+  ModuleLevel,
+  UserDirectory,
+  UserRecord,
+} from './users-api';
 
 /**
  * Viewer, Staff and Supervisor are names for the levels the server already stores: read,
@@ -116,4 +123,31 @@ export function hasModule(user: UserRecord, moduleId: string, departmentId?: str
       (!departmentId || m.departmentId === departmentId) &&
       moduleLevel(user, m.departmentId, moduleId) !== 'none',
   );
+}
+
+type ModuleUse = Pick<UserDirectory, 'modules' | 'moduleDepartments'>;
+/** Whether a department uses a module (MOD-33). Without a list, every department does. */
+export function usesModule(
+  { moduleDepartments }: Pick<ModuleUse, 'moduleDepartments'>,
+  moduleId: string,
+  departmentCode: string,
+) {
+  return moduleDepartments[moduleId]?.includes(departmentCode) ?? true;
+}
+/**
+ * The modules to show for one department: Vault, the modules it uses, and any other module the
+ * user still has there, so that existing access stays visible and can be removed.
+ */
+export function departmentModules(
+  user: UserRecord | null,
+  department: DepartmentRef,
+  use: ModuleUse,
+): string[] {
+  return [
+    vaultId,
+    ...use.modules.filter(
+      (id) =>
+        usesModule(use, id, department.code) || moduleLevel(user, department.id, id) !== 'none',
+    ),
+  ];
 }

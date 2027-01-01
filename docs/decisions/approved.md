@@ -87,3 +87,23 @@ The owner approved asking for a recent sign-in before every change that gives so
 - **Taking access away.** Removing a Vault share works with an older sign-in. Users changes rights in both directions through the same functions, so there it always asks.
 - **Staff who use Google** sign out and back in first. There is no shorter way yet.
 - **Not included:** switching a module on or off. It changes availability and gives nobody rights. Linking a casual worker's account for self check-in is not included either: it opens only that worker's own attendance.
+
+## Departments that use a module — 2 January 2027
+
+Rules: MOD-33, CMP-37.
+
+Every module could be given in every department, so Users listed modules that a department never opens, such as Sales CRM in Engineering. The owner asked for a better division without over-engineering and approved this list.
+
+| Module                                                 | Departments               |
+| ------------------------------------------------------ | ------------------------- |
+| AC Care                                                | Engineering               |
+| Room Turnaround                                        | Housekeeping              |
+| Sales CRM                                              | Sales & Marketing         |
+| Vehicle Checklist                                      | Front Office, Engineering |
+| Bin Card, Documents, Casual Attendance, Password Vault | all                       |
+
+- **Users** shows only these modules in each department, and the server refuses the others. Hiding them on the screen alone would leave the old way open.
+- **Another department that needs to look,** for example Front Office at the room status, gets Viewer in Housekeeping with only Room Turnaround. Departments keep deciding which records someone sees.
+- **Nothing is removed or moved.** Access from before the list keeps working and stays visible in Users, where it can be changed or removed. Once removed it cannot be given again. The owner decides about such access after the check before the release.
+- **One list for every hotel,** changed with a migration. There is no screen for it, because it changes rarely.
+- **Not built:** modules without departments, sub-departments, extra role levels, and department heads who manage users.

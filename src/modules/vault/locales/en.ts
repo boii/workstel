@@ -87,6 +87,7 @@ export default {
   name: 'Account name',
   username: 'Username / email',
   website: 'Website',
+  websiteHint: 'Optional.',
   department: 'Department',
   updated: 'Updated',
   notes: 'Notes',
@@ -96,7 +97,7 @@ export default {
   backendNotice:
     "Preview for hotel work accounts, using sample data. Passwords can't be stored; changes reset on reload.",
   passwordHint: 'Password storage is not enabled.',
-  notesHint: 'No passwords, recovery codes, or other secrets.',
+  notesHint: 'Optional. No passwords, recovery codes, or other secrets.',
   emptyTitle: 'No accounts yet',
   emptyDescription: 'Add a sample hotel work account to explore.',
   noResults: 'No matching accounts',

@@ -1,4 +1,5 @@
 import { ModuleRequestError } from '../core/module-rpc';
+import { moduleLevel, usesModule } from './access-roles';
 import type { DepartmentRef, UserRecord, UsersApi } from './users-api';
 import { isDisplayName } from './user-errors';
 
@@ -7,6 +8,8 @@ const departments: DepartmentRef[] = [
   ['front-office', 'Front Office'],
   ['engineering', 'Engineering'],
   ['accounting', 'Accounting'],
+  ['housekeeping', 'Housekeeping'],
+  ['sales', 'Sales & Marketing'],
 ].map(([code, name], index) => ({
   id: '00000000-0000-4000-8000-00000000010' + index,
   hotelId: 'demo-hotel',
@@ -14,6 +17,14 @@ const departments: DepartmentRef[] = [
   code,
   name,
 }));
+
+/** The same list as the server's (MOD-33). */
+const moduleDepartments: Record<string, string[]> = {
+  'ac-care': ['engineering'],
+  'room-turnaround': ['housekeeping'],
+  'sales-crm': ['sales'],
+  vehicle: ['front-office', 'engineering'],
+};
 
 /** In-memory demo directory with the same rules as the server; it resets on reload. */
 export function createDemoUsersApi(): UsersApi {
@@ -79,6 +90,7 @@ export function createDemoUsersApi(): UsersApi {
           'sales-crm',
           'vehicle',
         ],
+        moduleDepartments: structuredClone(moduleDepartments),
       };
     },
     async setMembership(userId, departmentId, input) {
@@ -90,6 +102,13 @@ export function createDemoUsersApi(): UsersApi {
     },
     async setModuleLevel(userId, departmentId, moduleId, level) {
       const user = find(userId);
+      const code = departments.find((d) => d.id === departmentId)?.code ?? '';
+      if (
+        level !== 'none' &&
+        !usesModule({ moduleDepartments }, moduleId, code) &&
+        moduleLevel(user, departmentId, moduleId) === 'none'
+      )
+        throw new ModuleRequestError('MODULE_NOT_IN_DEPARTMENT');
       user.moduleGrants = user.moduleGrants.filter(
         (g) => !(g.departmentId === departmentId && g.moduleId === moduleId),
       );

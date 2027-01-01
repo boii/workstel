@@ -353,3 +353,10 @@ Approved by the owner; the roles are described in [approved policies](decisions/
 - **Manage user:** each department has one Role select (180px; on phones 164px, or below the name when the name is long) and a checkbox per module. "Set per module" replaces the checkboxes with a role select per module and adds the Vault activity right. A department with different rights opens in that view and shows "Custom".
 - **Saving:** a change saves at once. Two changes ask first, because the earlier rights cannot be brought back with Undo: replacing custom rights with one role, and removing Password Vault from someone who can view its activity. A change that fails or is cancelled shows the stored rights again.
 - **Users list:** a Module filter beside Status and Department. With a department chosen, it lists who has the module in that department. The page uses the shared `list-toolbar.css`.
+
+## Modules per department — 2 January 2027
+
+Approved by the owner; the list is in [approved policies](decisions/approved.md#departments-that-use-a-module--2-january-2027).
+
+- **Manage user:** the section is called "Department data access" ("Akses data departemen"), and each department lists only the modules it uses. A module from before the list stays visible there until it is removed.
+- **Forms:** the department field is shown only when another department can be chosen. The field beside it then takes the full row.

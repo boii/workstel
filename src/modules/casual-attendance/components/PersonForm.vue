@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { hasDepartmentChoice } from '../../../shared/department-choice';
 import ModuleDialog from '../../../shared/module-dialog.vue';
 import OptionalFields from '../../../shared/optional-fields.vue';
 import {
@@ -37,6 +38,12 @@ const failure = ref('');
 const initial = ref('');
 const opened = ref(0);
 const dirty = computed(() => JSON.stringify(draft.value) !== initial.value);
+const departmentChoice = computed(() =>
+  hasDepartmentChoice(
+    props.departments.map((d) => d.id),
+    props.person?.departmentId,
+  ),
+);
 watch(open, (value) => {
   if (!value) return;
   const person = props.person;
@@ -149,11 +156,13 @@ const fieldError = (field: PersonField) =>
             v-model="draft.origin"
             :disabled="saving"
             :placeholder="messages.originPlaceholder"
+            :hint="messages.originHint"
+            persistent-hint
             maxlength="100"
             :error-messages="fieldError('origin')"
           />
         </div>
-        <div>
+        <div v-if="departmentChoice">
           <label
             for="ca-person-departmentId"
             class="field-label"
@@ -232,7 +241,7 @@ const fieldError = (field: PersonField) =>
         />
       </OptionalFields>
       <p
-        v-if="person"
+        v-if="person && departmentChoice"
         class="ca-hint"
       >
         {{ messages.departmentLockedHint }}

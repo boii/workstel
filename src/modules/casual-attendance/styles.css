@@ -111,6 +111,9 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   column-gap: var(--workstel-space-3);
 }
+.ca-form-grid > :only-child {
+  grid-column: 1 / -1;
+}
 .ca-first-label {
   margin-top: 0 !important;
 }

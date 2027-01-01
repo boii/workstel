@@ -14,7 +14,7 @@ import type { MessageKey } from '../i18n';
 import { createDemoUsersApi, demoSelfId } from './demo-users-api';
 import { createLiveUsersApi } from './users-api';
 import type { UserDirectory, UserRecord, UsersApi } from './users-api';
-import { hasModule, vaultId } from './access-roles';
+import { hasModule, usesModule, vaultId } from './access-roles';
 import TemporaryPassword from './temporary-password.vue';
 import UserDialog from './user-dialog.vue';
 import { emailPattern, isDisplayName, userErrorKey } from './user-errors';
@@ -22,7 +22,12 @@ import { emailPattern, isDisplayName, userErrorKey } from './user-errors';
 const props = defineProps<{ demo: boolean; selfEmail: string }>();
 const emit = defineEmits<{ signOut: [] }>();
 const api: UsersApi = props.demo ? createDemoUsersApi() : createLiveUsersApi();
-const directory = ref<UserDirectory>({ users: [], departments: [], modules: [] });
+const directory = ref<UserDirectory>({
+  users: [],
+  departments: [],
+  modules: [],
+  moduleDepartments: {},
+});
 const loading = ref(true);
 const failure = ref('');
 const search = ref('');
@@ -183,8 +188,9 @@ function openCreate() {
 }
 // Copies department membership, Vault permissions and module levels — never the developer
 // role or a block. One call per change, so a failure can leave the copy partial; returns
-// whether every call succeeded.
+// whether everything was copied. A module that the department does not use (MOD-33) stays behind.
 async function copyAccess(source: UserRecord, userId: string) {
+  let complete = true;
   try {
     for (const membership of source.memberships.filter((m) => m.enabled)) {
       const { departmentId, enabled, canRead, canWrite, canArchive, canAudit } = membership;
@@ -195,10 +201,15 @@ async function copyAccess(source: UserRecord, userId: string) {
         canArchive,
         canAudit,
       });
-      for (const grant of source.moduleGrants.filter((g) => g.departmentId === departmentId))
-        await api.setModuleLevel(userId, departmentId, grant.moduleId, grant.level);
+      const code = directory.value.departments.find((d) => d.id === departmentId)?.code ?? '';
+      for (const grant of source.moduleGrants.filter(
+        (g) => g.departmentId === departmentId && g.level !== 'none',
+      ))
+        if (usesModule(directory.value, grant.moduleId, code))
+          await api.setModuleLevel(userId, departmentId, grant.moduleId, grant.level);
+        else complete = false;
     }
-    return true;
+    return complete;
   } catch {
     return false;
   }
@@ -288,7 +299,7 @@ function forgetPassword() {
           prepend-inner-icon="mdi-magnify"
           single-line
           clearable
-          maxlength="254"
+          maxlength="150"
           @update:model-value="search = $event ?? ''"
         />
         <FilterGroup
@@ -385,6 +396,7 @@ function forgetPassword() {
     :users="directory.users"
     :departments="directory.departments"
     :modules="directory.modules"
+    :module-departments="directory.moduleDepartments"
     :self-id="selfId"
     :api="api"
     :reload="load"

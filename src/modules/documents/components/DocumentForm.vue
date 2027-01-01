@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { hasDepartmentChoice } from '../../../shared/department-choice';
 import ModuleDialog from '../../../shared/module-dialog.vue';
 import OptionalFields from '../../../shared/optional-fields.vue';
 import { t } from '../../../i18n';
@@ -32,6 +33,12 @@ const saving = ref(false);
 const failure = ref('');
 const initial = ref('');
 const dirty = computed(() => JSON.stringify(draft.value) !== initial.value);
+const departmentChoice = computed(() =>
+  hasDepartmentChoice(
+    props.departments.map((d) => d.id),
+    props.document?.departmentId,
+  ),
+);
 watch(open, (value) => {
   if (!value) return;
   const document = props.document;
@@ -141,7 +148,7 @@ const fieldError = (field: DocumentField) =>
             :error-messages="fieldError('category')"
           />
         </div>
-        <div>
+        <div v-if="departmentChoice">
           <label
             for="document-departmentId"
             class="field-label"
@@ -204,6 +211,9 @@ const fieldError = (field: DocumentField) =>
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--workstel-space-3);
+}
+.document-form-grid > :only-child {
+  grid-column: 1 / -1;
 }
 /* Category and department stay side by side on phones; only very narrow screens stack them. */
 @media (max-width: 359px) {

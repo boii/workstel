@@ -1,5 +1,4 @@
 import { ModuleRequestError, moduleRpc, uuidPattern } from '../core/module-rpc';
-import { runtime } from '../config/runtime';
 
 export type ModuleLevel = 'none' | 'read' | 'write' | 'manage';
 export const moduleLevels: ModuleLevel[] = ['none', 'read', 'write', 'manage'];
@@ -38,6 +37,8 @@ export interface UserDirectory {
   users: UserRecord[];
   departments: DepartmentRef[];
   modules: string[];
+  /** Department codes per module that not every department uses (MOD-33). */
+  moduleDepartments: Record<string, string[]>;
 }
 export type MembershipInput = Omit<Membership, 'departmentId'>;
 export interface OwnedVaultAccount {
@@ -87,6 +88,14 @@ export function parseDirectory(result: {
   const modules = meta?.modules;
   if (!Array.isArray(departments) || !Array.isArray(modules) || !modules.every(isText))
     throw invalid();
+  // A server without the list has none: every department uses every module.
+  const moduleDepartments = meta?.moduleDepartments ?? {};
+  if (
+    typeof moduleDepartments !== 'object' ||
+    Array.isArray(moduleDepartments) ||
+    !Object.values(moduleDepartments).every((codes) => Array.isArray(codes) && codes.every(isText))
+  )
+    throw invalid();
   const parsedDepartments = departments.map((raw: Record<string, unknown>) => {
     if (!raw || !['id', 'hotelId', 'hotelName', 'code', 'name'].every((key) => isText(raw[key])))
       throw invalid();
@@ -134,7 +143,12 @@ export function parseDirectory(result: {
       moduleGrants,
     };
   });
-  return { users, departments: parsedDepartments, modules: [...modules] };
+  return {
+    users,
+    departments: parsedDepartments,
+    modules: [...modules],
+    moduleDepartments: moduleDepartments as Record<string, string[]>,
+  };
 }
 
 const functionErrors = [
@@ -149,7 +163,10 @@ const functionErrors = [
 ];
 /** Call the workstel-users edge function with the caller's own session token. */
 export async function usersFunction(operation: string, body: Record<string, unknown>) {
-  const { getSupabase } = await import('../auth/client');
+  const [{ getSupabase }, { runtime }] = await Promise.all([
+    import('../auth/client'),
+    import('../config/runtime'),
+  ]);
   const { data, error } = await getSupabase().auth.getSession();
   if (error || !data.session) throw new ModuleRequestError('UNAUTHENTICATED');
   let response: Response;

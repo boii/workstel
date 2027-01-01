@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { hasDepartmentChoice } from '../../../shared/department-choice';
 import ModuleDialog from '../../../shared/module-dialog.vue';
 import OptionalFields from '../../../shared/optional-fields.vue';
 import { t } from '../../../i18n';
@@ -29,6 +30,12 @@ const draft = ref<AccountInput>(blank());
 // What the form held when it opened, so closing with unsaved input asks first.
 const opened = ref('');
 const dirty = computed(() => JSON.stringify(draft.value) !== opened.value);
+const departmentChoice = computed(() =>
+  hasDepartmentChoice(
+    props.departments.map((d) => d.id),
+    props.account?.departmentId,
+  ),
+);
 const errors = ref<Partial<Record<keyof AccountInput, ValidationError>>>({});
 const saving = ref(false);
 const failure = ref('');
@@ -122,7 +129,7 @@ const fieldError = (field: keyof AccountInput) =>
             :error-messages="fieldError('type')"
           />
         </div>
-        <div v-if="departments.length > 1 || account">
+        <div v-if="departmentChoice">
           <label
             for="sales-account-departmentId"
             class="field-label"

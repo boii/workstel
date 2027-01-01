@@ -8,6 +8,7 @@ const keys: Record<string, MessageKey> = {
   INVALID_INPUT: 'userErrorInvalidEmail',
   ACCESS_DENIED: 'userErrorDenied',
   WEAK_PASSWORD: 'passwordWeak',
+  MODULE_NOT_IN_DEPARTMENT: 'userErrorModuleDepartment',
   REAUTH_REQUIRED: 'reauthRequired',
 };
 /** Safe, localized message key for a user-administration failure. */

@@ -77,7 +77,7 @@ function departmentName(id: string | null) {
   );
 }
 function date(value: string) {
-  return new Intl.DateTimeFormat(locale.value, {
+  return new Intl.DateTimeFormat(locale.value === 'id' ? 'id-ID' : 'en-GB', {
     dateStyle: 'medium',
     timeStyle: 'medium',
     timeZone: 'Asia/Jakarta',
@@ -121,6 +121,7 @@ onUnmounted(() => {
           @reset="resetFilterGroup"
         >
           <v-select
+            v-if="departments.length > 1"
             v-model="department"
             :label="messages.department"
             :items="departments"

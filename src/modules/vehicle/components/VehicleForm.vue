@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { hasDepartmentChoice } from '../../../shared/department-choice';
 import ModuleDialog from '../../../shared/module-dialog.vue';
 import { useVehicleMessages, errorMessage } from '../composables/useVehicleMessages';
 import type { Vehicle, VehicleInput } from '../types';
@@ -19,6 +20,12 @@ const saving = ref(false);
 const failure = ref('');
 const initial = ref('');
 const dirty = computed(() => JSON.stringify(draft.value) !== initial.value);
+const departmentChoice = computed(() =>
+  hasDepartmentChoice(
+    props.departments.map((d) => d.id),
+    props.vehicle?.departmentId,
+  ),
+);
 watch(open, (value) => {
   if (!value) return;
   draft.value = props.vehicle
@@ -97,19 +104,22 @@ const fieldError = (field: VehicleField) =>
         maxlength="20"
         autocomplete="off"
         :error-messages="fieldError('plateNumber')"
-      /><label
-        for="vehicle-departmentId"
-        class="field-label"
-        >{{ messages.department }}</label
-      ><v-select
-        id="vehicle-departmentId"
-        v-model="draft.departmentId"
-        :disabled="saving"
-        :items="departments"
-        item-title="name"
-        item-value="id"
-        :error-messages="fieldError('departmentId')"
       />
+      <template v-if="departmentChoice">
+        <label
+          for="vehicle-departmentId"
+          class="field-label"
+          >{{ messages.department }}</label
+        ><v-select
+          id="vehicle-departmentId"
+          v-model="draft.departmentId"
+          :disabled="saving"
+          :items="departments"
+          item-title="name"
+          item-value="id"
+          :error-messages="fieldError('departmentId')"
+        />
+      </template>
     </v-form>
     <template #actions="{ close }">
       <v-btn

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ModuleDialog from '../../../shared/module-dialog.vue';
+import { hasDepartmentChoice } from '../../../shared/department-choice';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useVaultMessages } from '../composables/useVaultMessages';
 import { departmentIds } from '../types';
@@ -34,6 +35,9 @@ const draft = ref<VaultEntryInput>({
 const errors = ref<Partial<Record<VaultField, VaultValidationError>>>({});
 const initial = ref('');
 const dirty = computed(() => JSON.stringify(draft.value) !== initial.value);
+const departmentChoice = computed(() =>
+  hasDepartmentChoice(props.allowedDepartments, props.entry?.departmentId),
+);
 const departmentKeys = {
   'front-office': 'frontOffice',
   sales: 'sales',
@@ -142,7 +146,7 @@ function fieldError(field: VaultField) {
               :error-messages="fieldError('username')"
             />
           </div>
-          <div>
+          <div v-if="departmentChoice">
             <label
               for="vault-department"
               class="field-label"
@@ -171,6 +175,8 @@ function fieldError(field: VaultField) {
           :disabled="saving"
           type="url"
           placeholder="https://service.example.com"
+          :hint="messages.websiteHint"
+          persistent-hint
           maxlength="2048"
           :error-messages="fieldError('website')"
         />

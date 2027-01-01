@@ -569,6 +569,7 @@ onMounted(() => {
                 @update:model-value="load()"
               />
               <v-select
+                v-if="departments.length > 1 || department"
                 v-model="department"
                 :items="[{ value: null, title: messages.allDepartments }, ...departments]"
                 :label="messages.department"
@@ -715,7 +716,7 @@ onMounted(() => {
           <dt>{{ messages.updated }}</dt>
           <dd>
             {{
-              new Intl.DateTimeFormat(locale, {
+              new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', {
                 dateStyle: 'medium',
                 timeStyle: 'short',
                 timeZone: 'Asia/Jakarta',

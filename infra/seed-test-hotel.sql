@@ -57,8 +57,8 @@ begin
   (u,h,d_fo,'bin-card',true,true,true),(u,h,d_eng,'bin-card',true,true,true),(u,h,d_hk,'bin-card',true,false,false),
   (u,h,d_fo,'documents',true,true,true),(u,h,d_eng,'documents',true,true,false),(u,h,d_sales,'documents',true,false,false),
   (u,h,d_hk,'documents',true,true,true),
-  (u,h,d_sales,'sales-crm',true,true,true),(u,h,d_fo,'sales-crm',true,false,false),
-  (u,h,d_hk,'room-turnaround',true,true,true),(u,h,d_fo,'room-turnaround',true,false,false);
+  (u,h,d_sales,'sales-crm',true,true,true),
+  (u,h,d_hk,'room-turnaround',true,true,true);
 
  -- Vehicle Checklist ------------------------------------------------------------------
  insert into public.vehicle_units(hotel_id,department_id,name,plate_number,created_by,updated_by)
