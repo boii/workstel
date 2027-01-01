@@ -13,6 +13,7 @@ The tests named here are [supabase/tests/security-rules.test.ts](../../supabase/
 - **SEC-05 · MUST** — Keep operational APIs internal and authenticated; no public or anonymous one. An external integration needs a defined business need and its own service identity with separate scope. `[auto: npm test, for database functions only]`
 - **SEC-21 · MUST** — Give a new account a display name from its sign-up data as the [approved rule](../decisions/approved.md#new-accounts-start-with-a-display-name--9-november-2026) describes: trimmed, at most 80 characters, dropped when it holds control characters, and never blocking sign-up. Do not change existing profiles. `[auto: npm test, for the name and sign-up only]`
 - **SEC-22 · MUST** — Read the role that Users shows back from the stored rights, and never let choosing a role grant Vault activity, the developer role or a module the user does not have. See [three access roles](../decisions/approved.md#three-access-roles--1-january-2027). `[auto: npm test, for access-roles.ts only]`
+- **SEC-23 · MUST** — Count only a password or Google sign-in as a recent sign-in, for changing a password and for reading or saving a Vault secret. `[auto: npm test]`
 
 ## Secrets and private data
 

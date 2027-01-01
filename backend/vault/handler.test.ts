@@ -152,6 +152,28 @@ test('refresh timestamps do not replace original authentication and expired step
   assert.equal(f.calls.find((c) => c.url.endsWith('/vault_secret_prepare'))?.body.p_auth_time, old);
   assert.ok(!f.calls.some((c) => c.url.includes('openbao')));
 });
+test('SEC-23: only a password or Google sign-in counts as recent', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const old = now - 3600;
+  const authTime = async (amr: unknown[]) => {
+    const f = fixture();
+    const result = await f.handler(request('inspect', { accountId: account }, token({ amr })));
+    return [
+      f.calls.find((c) => c.url.endsWith('/vault_secret_prepare'))?.body.p_auth_time,
+      (await result.json()).data.reauthRequired,
+    ];
+  };
+  for (const method of ['totp', 'webauthn', 'otp', 'recovery', 'token_refresh'])
+    assert.deepEqual(
+      await authTime([
+        { method: 'password', timestamp: old },
+        { method, timestamp: now },
+      ]),
+      [old, true],
+      method,
+    );
+  assert.deepEqual(await authTime([{ method: 'oauth', timestamp: now }]), [now, false]);
+});
 test('plaintext is released only after final authorization and durable audit; failure never leaks it', async () => {
   for (const failure of ['AUDIT_FAILURE', 'ACCESS_DENIED', 'VERSION_CONFLICT']) {
     const f = fixture({ finishFailure: failure });

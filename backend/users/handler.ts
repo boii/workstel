@@ -93,7 +93,7 @@ async function readJson(request: Request) {
   }
 }
 
-/** Latest interactive sign-in time from the token's authentication methods. */
+/** Latest password or Google sign-in time from the token (SEC-23); other methods do not count. */
 function authTime(jwt: Record<string, unknown>) {
   const methods = Array.isArray(jwt.amr) ? (jwt.amr as Record<string, unknown>[]) : [];
   return Math.max(
@@ -102,7 +102,7 @@ function authTime(jwt: Record<string, unknown>) {
       .filter(
         (m) =>
           m &&
-          ['password', 'oauth', 'totp', 'webauthn'].includes(String(m.method)) &&
+          ['password', 'oauth'].includes(String(m.method)) &&
           Number.isSafeInteger(m.timestamp),
       )
       .map((m) => Number(m.timestamp)),

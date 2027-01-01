@@ -12,7 +12,7 @@ const config: UsersServerConfig = {
   frontendOrigin: 'https://workstel.pages.dev',
 };
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-function token(sub: string, signedInSecondsAgo = 30) {
+function token(sub: string, signedInSecondsAgo = 30, method = 'password', newer: string[] = []) {
   const now = Math.floor(Date.now() / 1000);
   return [
     encode({ alg: 'HS256' }),
@@ -20,7 +20,10 @@ function token(sub: string, signedInSecondsAgo = 30) {
       sub,
       role: 'authenticated',
       exp: now + 600,
-      amr: [{ method: 'password', timestamp: now - signedInSecondsAgo }],
+      amr: [
+        { method, timestamp: now - signedInSecondsAgo },
+        ...newer.map((name) => ({ method: name, timestamp: now })),
+      ],
     }),
     'signature',
   ].join('.');
@@ -145,6 +148,25 @@ test('users change their own password only after a recent sign-in', async () => 
   assert.deepEqual(flag.body, { p_user_id: staff, p_must_change: false });
   // Developer checks are skipped: changing one's own password needs no admin role.
   assert.ok(!api.calls.some((c) => c.url.endsWith('workstel_module_access')));
+});
+
+test('SEC-23: only a password or Google sign-in counts as recent', async () => {
+  const change = (authorization: string) =>
+    new Request(request('change-password', { password: 'long enough secret' }, staff), {
+      headers: {
+        origin: config.frontendOrigin,
+        authorization: 'Bearer ' + authorization,
+        'content-type': 'application/json',
+      },
+    });
+  for (const method of ['totp', 'webauthn', 'otp', 'recovery', 'token_refresh']) {
+    const api = backend({ actor: staff, developer: false });
+    const refused = await api.handle(change(token(staff, 3600, 'password', [method])));
+    assert.equal((await refused.json()).error.code, 'REAUTH_REQUIRED', method);
+    assert.ok(!api.calls.some((c) => c.method === 'PUT'), method);
+  }
+  const google = backend({ actor: staff, developer: false });
+  assert.equal((await google.handle(change(token(staff, 30, 'oauth')))).status, 200);
 });
 
 test('foreign origins, wrong methods and unknown operations fail closed', async () => {

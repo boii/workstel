@@ -274,6 +274,7 @@ export function makeVaultHandler(config: VaultServerConfig, fetcher: typeof fetc
           !uuid.test(input.requestId))
       )
         throw new SafeError('INVALID_INPUT', 400);
+      // SEC-23: only a password or Google sign-in counts as recent.
       const methods = Array.isArray(jwt.amr) ? jwt.amr : [];
       const authTime = Math.max(
         0,
@@ -281,7 +282,7 @@ export function makeVaultHandler(config: VaultServerConfig, fetcher: typeof fetc
           .filter(
             (m: Record<string, unknown>) =>
               m &&
-              ['password', 'oauth', 'totp', 'webauthn'].includes(String(m.method)) &&
+              ['password', 'oauth'].includes(String(m.method)) &&
               Number.isSafeInteger(m.timestamp),
           )
           .map((m: { timestamp: number }) => m.timestamp),
