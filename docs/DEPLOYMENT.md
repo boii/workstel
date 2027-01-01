@@ -694,7 +694,11 @@ Migration `202701010002_access_recent_sign_in.sql` replaces seven functions and 
 
 ## Departments that use a module — 2 January 2027
 
-Not released yet.
+Released on 2 January 2027 from commit 22f92de: the frontend at 01:06 WIB as Pages deployment `1457fe0b`, then the migration at 01:06 WIB. `scripts/verify-pages-deployment.mjs` passed. The ledger holds `202701020001` once, four modules have a list, and the owner and execute rights of both functions did not change. To go back, run the rollback below; the earlier frontend is Pages deployment `6d20aaa6`. The database backup is `/var/backups/workstel/workstel-2027-01-02_0106-align-22f92de.dump` (not test-restored).
+
+The check before the release found 43 module rights of two people and one Sales CRM account outside the list. With the owner's approval a one-off script first removed those rights and moved the account, with its one deal, from Front Office to Sales & Marketing. `module_access` went from 98 to 55 rows, and the check then found nothing. The move is recorded in the audit events as `sales-crm.account.department`, which the audit log page does not show. The script and its undo are not in this repository.
+
+Not tested in production: everything that needs a login (the modules shown in Users, the refusal of other modules, the moved account), a real phone and Safari.
 
 Migration `202701020001_module_departments.sql` adds the column `installed_modules.department_codes`, fills it for four modules and replaces two functions. It changes no access and no record. A module can then be newly given only in the departments that use it (MOD-33).
 
