@@ -652,7 +652,9 @@ Frontend configuration only, no migration. Production sent every file under `/as
 - `public/assets/404.html` is required. Without it Pages answers a missing `/assets/` file with `index.html` and status 200, and browsers would keep that page for a year under a script's name. A visit during a deployment, or a rollback, could then leave someone with a broken app. With the file, a missing asset is an uncached 404. Do not add a top-level `404.html`: that would turn off the fallback that opens module addresses such as `/bin-card`.
 - `scripts/verify-pages-deployment.mjs` now checks both, so it fails against releases from before this change, including after a rollback to one of them.
 
-## Audit log names people — 1 January 2027 (not released yet)
+## Audit log names people — 1 January 2027
+
+Released on 1 January 2027 from commit 18dd454, replacing 0779bea: frontend first as Pages deployment `1707e044`, then a database backup, then the migration. `scripts/verify-pages-deployment.mjs` passed before and after the migration. The ledger holds `202701010001` once, both functions kept their owner and execute rights, `anon` cannot run the reader, and the number of audit rows did not change. To go back, follow the rollback below; the previous deployment is `9d91221b`. Not tested in production: the signed-in audit page, the record of an own password change, a real phone, Safari and the rollback file.
 
 Migration `202701010001_platform_audit_people.sql` replaces two functions and changes no table or stored row. Release the frontend first, then apply the migration: the new page also works with the old function (short IDs, no access changes), but the old page refuses the new events and shows "Request failed" until it is reloaded.
 
