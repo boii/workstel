@@ -1,6 +1,9 @@
 .hk-muted {
   color: var(--workstel-text-secondary);
 }
+small.hk-muted {
+  font-size: var(--workstel-font-xs);
+}
 .hk-first-label {
   margin-top: 0 !important;
 }

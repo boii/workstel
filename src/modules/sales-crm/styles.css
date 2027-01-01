@@ -414,6 +414,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* A name with a job title and a document reference do not fit half a phone. */
+@media (max-width: 680px) {
+  .sales-form-grid--long {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* The account link repeats "View account" in the row's menu; phone and email are the only way
    to call or write from the app. */
 @media (max-width: 680px), (pointer: coarse) {

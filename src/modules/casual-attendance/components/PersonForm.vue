@@ -138,7 +138,7 @@ const fieldError = (field: PersonField) =>
           >{{ messages[typeKeys[type]] }}</v-btn
         >
       </v-btn-toggle>
-      <div class="ca-form-grid">
+      <div class="ca-form-grid ca-form-grid--long">
         <div>
           <label
             for="ca-person-origin"

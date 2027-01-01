@@ -44,6 +44,10 @@
   .ca-toolbar > .ca-search {
     flex: 1 1 128px;
   }
+  /* Just enough room for "Search name" beside the date at 390px. */
+  .ca-search .v-field {
+    padding-inline-end: var(--workstel-space-1);
+  }
 }
 /* Status chips mapped to the shared status colours. */
 .ca-chip--neutral {
@@ -122,6 +126,12 @@
 }
 @media (max-width: 359px) {
   .ca-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Origin and department do not fit half a phone. */
+@media (max-width: 680px) {
+  .ca-form-grid--long {
     grid-template-columns: minmax(0, 1fr);
   }
 }

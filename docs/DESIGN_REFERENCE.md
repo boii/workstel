@@ -94,14 +94,14 @@ Approved by the user as a correction pass within the baseline. Colours, Quicksan
 
 - Status colours are defined once in `:root` (`--workstel-success|warning|danger|info|neutral-bg/-text`), and modules map their states to them. Done, pass and won use success. Needs attention, low stock, due today and paused use warning. Out of stock, overdue, blocked and errors use danger. In-progress work and proposal or negotiation stages use info. Lead uses neutral. A lost deal now reads as closed (neutral) instead of an error, and negotiation no longer uses the warning colour.
 - Neutrals: `--workstel-surface-muted` and `--workstel-surface-subtle` replace eight near-identical greys. Ten secondary-text greys, several below 4.5:1 contrast, now use `--workstel-text-secondary`. Borders use `--workstel-border`. Category colours (Vault department marks, module icons), the measured search fill and disabled "Coming soon" text stay literal.
-- Type scale: `--workstel-font-xs|sm|md|lg|xl` = 11 / 13 / 15 / 20 / clamp(23–26) px replaces 20 ad-hoc sizes, including 7px and 10px text. Buttons use the small step and page headings use the display step. Exempt: the wordmark, timer figures, icon glyphs, status dots, 16px touch inputs (which prevent iOS zoom) and the temporary-password code.
+- Type scale: `--workstel-font-xs|sm|md|lg|xl` = 11 / 13 / 15 / 20 / clamp(23–26) px (xs is 12px since 1 January 2027) replaces 20 ad-hoc sizes, including 7px and 10px text. Buttons use the small step and page headings use the display step. Exempt: the wordmark, timer figures, icon glyphs, status dots, 16px touch inputs (which prevent iOS zoom) and the temporary-password code.
 - Row actions: per-row primary actions (Record, Inspect, Open, Log activity, View account) use `variant="tonal"` with the shared `.row-primary-action` class from src/shared/list-row.css: a 12% primary tint behind `--workstel-primary-text`, with no border. A page's filled button is still the only solid call to action. (They were outlined until the tonal row action change; see below.)
 - Money: summaries use compact currency and rows and details use the full amount. A deal value of 0 reads "No value yet" ("Belum ada nilai") instead of "IDR 0".
 - Navigation: production hides My tasks until it has a backend, instead of showing a disabled link. Demo mode still shows it.
 
 ## Compact forms, second pass — 5 November 2026
 
-- Paired fields: short pairs stay side by side on phones and stack only below 360px. The pairs are Sales stage and segment, value and room nights, arrival and departure; Bin Card code and unit, minimum and department; and Document category and department. The vehicle inspection odometer and fuel level still stack, because the fuel buttons need the full width.
+- Paired fields: short pairs stay side by side on phones and stack only below 360px. (Two long pairs stack on phones since 1 January 2027; see below.) The pairs are Sales stage and segment, value and room nights, arrival and departure; Bin Card code and unit, minimum and department; and Document category and department. The vehicle inspection odometer and fuel level still stack, because the fuel buttons need the full width.
 - Optional fields: `src/shared/optional-fields.vue` folds optional fields behind one "Add …" link (deal, account and document notes; inspection notes; stock reference and notes). The fields open by themselves when they already have a value, when a server error points at them, or for inspection notes once an item is marked as an issue. They fold again when the form is reopened, and expanding them focuses the first field. The Bin Card stock movement sheet on a phone went from 594px to 473px.
 - Footers: every module form already keeps Cancel and Save in the `ModuleDialog` footer, outside the scrolling body, so no change was needed.
 
@@ -336,3 +336,12 @@ Labelled secondary actions that stand alone in a section (not a row action, not 
 - **Notices:** the snackbar's minimum width is 344px or the screen minus an 8px gap on each side, whichever is smaller.
 - **Archived records:** Vehicle Checklist, Bin Card, Documents, Sales CRM and Room Turnaround show a neutral "Archived" chip. An archived room tile has the muted background instead of 60% opacity, which made its text pale.
 - **Undo after a new search or filter:** `useOptimisticArchive` takes a required `filters` option. When a value changed or new results arrived since the archive, Undo reloads the list instead of inserting the row. A rejected archive does the same instead of leaving the row out.
+
+## Readable small text — 1 January 2027
+
+Approved by the owner as a correction within the baseline. Colours, layout and components stay the same.
+
+- **Smallest text:** `--workstel-font-xs` is 12px instead of 11px, in every module. The finish time in a Room Turnaround row used the browser's smaller size (10.8px) and now uses the same token.
+- **Hints under fields:** full-strength `--workstel-text-secondary` (5.2:1 on white) instead of Vuetify's 60% opacity, about 3:1. Errors keep their colour. A hint that wraps has 16px between its lines instead of 12px.
+- **Long pairs on phones:** origin and department in the Casual Attendance person form, and contact and reference in the Sales CRM activity form, stack up to 680px, because half a phone cut off "Housekeeping" and the examples. Dates, times, codes and amounts stay side by side.
+- **Casual Attendance search:** less space at the end of the field, so "Search name" fits beside the date at 390px.

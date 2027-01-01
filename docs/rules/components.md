@@ -48,7 +48,7 @@ How to read these rules: [README.md](README.md). Colour, layout and touch size: 
 - **CMP-27 · MUST** — Give every field a visible label, except search. A placeholder is an example, never the only label. `[manual]`
 - **CMP-28 · MUST** — Mark optional fields, not required ones; an unmarked field is required. How: a hint that starts with "Optional" ("Opsional"), or `OptionalFields` with an "Add …" link. No asterisks. A default that needs no change, such as a preselected department, counts as filled in. `[manual]`
 - **CMP-29 · MUST** — Put `autofocus` on the first field of a new record. `[manual]`
-- **CMP-30 · MUST** — Put related short fields on one row, stacked below 360px. `[manual]`
+- **CMP-30 · MUST** — Put related short fields on one row, stacked below 360px. Stack a pair on phones (680px) when a usual value or the example does not fit half the row, such as a company or department name. `[manual]`
 - **CMP-31 · MUST** — Validate on submit, show each error under its field and focus the first one. `[manual]`
 - **CMP-32 · MUST** — Show a failed request as a tonal error alert at the top of the form, and keep the input. `[manual]`
 - **CMP-33 · MUST** — Name the thing in the save button: "Save item", "Simpan barang". While saving it shows loading, and the form cannot be sent twice. `[manual]`

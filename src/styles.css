@@ -23,7 +23,7 @@
   --workstel-neutral-text: #3d4d59;
   /* Type scale: caption, small, body, title, display. Brand marks, timers, icons and
      16px touch inputs (which stop iOS zooming) keep their own sizes. */
-  --workstel-font-xs: 11px;
+  --workstel-font-xs: 12px;
   --workstel-font-sm: 13px;
   --workstel-font-md: 15px;
   --workstel-font-lg: 20px;
@@ -1014,6 +1014,15 @@ footer small {
 .v-field:not(.v-field--focused, .v-field--error, .v-field--disabled) .v-field-label {
   color: var(--workstel-placeholder-text);
   opacity: 1;
+}
+/* Vuetify fades hints under fields to about 3:1 (UI-06). Errors keep their colour. */
+.v-input:not(.v-input--error) .v-messages {
+  color: var(--workstel-text-secondary);
+  opacity: 1;
+}
+/* Room between the lines of a hint or error that wraps; one line keeps its height. */
+.v-messages__message {
+  line-height: 16px;
 }
 
 /* Shared module breadcrumb and backend/demo notice rules across all module pages. */

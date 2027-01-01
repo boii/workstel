@@ -192,7 +192,7 @@ const fieldError = (field: keyof ActivityInput) =>
         :error-messages="fieldError('outcome')"
         @update:model-value="errors.outcome = undefined"
       />
-      <div class="sales-form-grid">
+      <div class="sales-form-grid sales-form-grid--long">
         <div>
           <label
             for="sales-activity-metWith"

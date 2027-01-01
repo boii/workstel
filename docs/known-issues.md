@@ -8,7 +8,7 @@ Known on 26 December 2026. Fix an entry with the next change to that page, then 
 - **Optional marks missing** (CMP-28): storage location and minimum stock (Bin Card); floor and room type (Room Turnaround); contact fields, room nights, arrival and departure (Sales CRM); origin and the leave note (Casual Attendance); website and notes (Vault).
 - **Wording** (TXT-06, TXT-07): AC Care "Atur ulang filter", "Tindakan lain" and "tidak memiliki izin"; Casual Attendance "tidak memiliki izin", "Isian ini terlalu panjang" and "Contoh" without a colon; Vault "Edit akun", "Nilai terlalu panjang" and "Tersalin"; the profile text that says "Room Turnaround" in Indonesian; the Users hint "atur ulang filter".
 - **Dates** (TXT-08): the Vault audit log, the platform audit log and the Vault account detail use the American format in English.
-- **Hints under fields** (UI-06): Vuetify draws them at 60% opacity, about 3:1 on white. This affects every form; fix it once in the shared styles.
+- **Cut-off text** (UI-19): in Indonesian on desktop, the 180px filters cut "Semua departemen" and "Semua tingkat stok" short, and "Semua pengguna" in Users. At 320px, the longest choice buttons do not fit: "Stock opname" (Bin Card) and the fuel levels (Vehicle Checklist). Long Vault usernames end in an ellipsis on phones.
 - **Touch size of chips** (UI-21): the remove icon in `EmptyFilterChips` is about 11px high; fix it once there.
 - **Touch size of buttons** (UI-21): menu items in `ActionMenu` are 40px high on phones and tablets, and so are the language buttons in Settings on a tablet; the role chips in the AC Care areas dialog are smaller still.
 - **Touch size of the logo** (UI-28): the Workstel wordmark link in the header is 30 to 43px high on phones and tablets.
