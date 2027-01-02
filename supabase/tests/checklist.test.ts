@@ -158,11 +158,13 @@ test('Daily Checklist lists are kept by supervisors and read by their department
         { name: 'a', items: [{ text: 'a', state: 'done' }] },
         { name: 'a', items: [{ text: 'a', id: unknown }] },
         { name: 'a', items: [{ text: 'a', id: null }] },
+        // Other work under the id of an item that may already be ticked.
+        { name: 'a', items: [{ text: 'Lobby', id: own.id }] },
         {
           name: 'a',
           items: [
-            { text: 'a', id: own.id },
-            { text: 'b', id: own.id },
+            { text: own.text, id: own.id },
+            { text: own.text, id: own.id },
           ],
         },
         { name: 'a', items: Array.from({ length: 101 }, () => ({ text: 'a' })) },
@@ -190,7 +192,10 @@ test('Daily Checklist lists are kept by supervisors and read by their department
     await t.test('an item keeps its id while it stays in the list', async () => {
       const before = (await day()).data![0].items as Row[];
       const saved = await save(
-        { name: 'Public area', items: [{ text: 'Toilets' }, { id: before[0].id, text: 'Lobby' }] },
+        {
+          name: 'Public area',
+          items: [{ text: 'Toilets' }, { id: before[0].id, text: ' Lobby floor ' }],
+        },
         id,
         1,
       );
@@ -198,7 +203,7 @@ test('Daily Checklist lists are kept by supervisors and read by their department
       const after = (await day()).data![0].items as Row[];
       assert.deepEqual(
         after.map((item) => item.text),
-        ['Toilets', 'Lobby'],
+        ['Toilets', 'Lobby floor'],
       );
       assert.equal(after[1].id, before[0].id);
     });

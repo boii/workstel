@@ -139,22 +139,29 @@ const stateLabel = (item: DayItem) =>
             :icon="stateIcon[item.state]"
             size="var(--workstel-icon-lg)"
             role="img"
+            aria-hidden="false"
             :aria-label="stateLabel(item)"
           />
           <span class="checklist-text">
             <span class="checklist-task">{{ item.text }}</span>
+            <!-- Reading or selecting these must not tick the task. -->
             <span
-              v-if="item.state === 'issue'"
-              class="list-row-chip checklist-chip--issue"
-              >{{ messages.attention }}</span
+              class="checklist-details"
+              @click.prevent
             >
-            <span
-              v-if="item.note"
-              class="checklist-note"
-              >{{ item.note }}</span
-            >
-            <small v-if="filledInBy(item)">{{ filledInBy(item) }}</small>
-            <small v-if="!item.listed && !past">{{ messages.noLongerListed }}</small>
+              <span
+                v-if="item.state === 'issue'"
+                class="list-row-chip checklist-chip--issue"
+                >{{ messages.attention }}</span
+              >
+              <span
+                v-if="item.note"
+                class="checklist-note"
+                >{{ item.note }}</span
+              >
+              <small v-if="filledInBy(item)">{{ filledInBy(item) }}</small>
+              <small v-if="!item.listed && !past">{{ messages.noLongerListed }}</small>
+            </span>
           </span>
         </component>
         <v-btn

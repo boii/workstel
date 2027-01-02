@@ -67,8 +67,10 @@ returns void language sql security definer set search_path='' as $$
 create function workstel_private.checklist_today()
 returns date language sql stable set search_path='' as $$ select (now() at time zone 'Asia/Jakarta')::date $$;
 
--- The items to store for a list, or null when the input is not valid. An item sent with the id of
--- an item that the list already has keeps it; the others get a new id.
+-- The items to store for a list, or null when the input is not valid. An item that the
+-- list already has keeps its id when it is sent with that id and the same text. An id with another
+-- text is refused, because earlier ticks would then belong to work they were not meant for. An item
+-- without an id gets a new one.
 create function workstel_private.checklist_items(p_items jsonb,p_current jsonb)
 returns jsonb language plpgsql volatile set search_path='' as $$
 declare item jsonb; result jsonb:='[]'; used uuid[]:='{}'; item_id uuid;
@@ -79,7 +81,7 @@ begin
    or jsonb_typeof(item->'text') is distinct from 'string' or length(trim(item->>'text')) not between 1 and 200
    or item->>'text' ~ '[[:cntrl:]]' then return null;end if;
   if item ? 'id' then
-   select (c->>'id')::uuid into item_id from jsonb_array_elements(p_current) c where c->>'id'=item->>'id';
+   select (c->>'id')::uuid into item_id from jsonb_array_elements(p_current) c where c->>'id'=item->>'id' and c->>'text'=trim(item->>'text');
    if not found or item_id=any(used) then return null;end if;
   else item_id:=gen_random_uuid();
   end if;
@@ -158,9 +160,12 @@ begin
   end if;
   if p_expected_version is null or existing.version<>p_expected_version then return jsonb_build_object('error','VERSION_CONFLICT');end if;
  end if;
- if (p_list_id is null or (p_action='restore' and existing.status='archived'))
-  and (select count(*) from public.checklist_lists l where l.hotel_id=p_hotel_id and l.department_id=p_department_id and l.status='active')>=50
-  then return jsonb_build_object('error','LIST_LIMIT');end if;
+ if p_list_id is null or (p_action='restore' and existing.status='archived') then
+  -- One at a time per department, so that two people adding together cannot pass the limit.
+  perform 1 from public.workstel_departments d where d.hotel_id=p_hotel_id and d.id=p_department_id for no key update;
+  if (select count(*) from public.checklist_lists l where l.hotel_id=p_hotel_id and l.department_id=p_department_id and l.status='active')>=50
+   then return jsonb_build_object('error','LIST_LIMIT');end if;
+ end if;
  if p_action='save' then
   if p_input is null or jsonb_typeof(p_input)<>'object'
    or exists(select 1 from jsonb_object_keys(p_input) k where k not in ('name','items'))

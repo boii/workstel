@@ -56,14 +56,24 @@ button.checklist-summary:focus-visible {
   transform: rotate(90deg);
 }
 .checklist-title,
-.checklist-text {
+.checklist-text,
+.checklist-details {
   display: flex;
-  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--workstel-space-0_5);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.checklist-title,
+.checklist-text {
+  flex: 1;
+}
+.checklist-details {
+  cursor: auto;
+}
+.checklist-details:empty {
+  display: none;
 }
 .checklist-title strong {
   font-size: var(--workstel-font-md);

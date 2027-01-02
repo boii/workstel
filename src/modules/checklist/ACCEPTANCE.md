@@ -11,11 +11,12 @@
 - [x] A task that leaves the list stays visible today when it was already filled in.
 - [x] A colleague who ticks the same task keeps the first name.
 - [x] Reads, writes and denials are audited under `checklist.*`, without notes.
+- [x] A changed text under the ID of an existing task is refused (`INVALID_INPUT`).
 - [x] The rollback stops when there are lists, and the migration can be applied again after it.
 - [x] Response parsers reject malformed rows, foreign hotel rows and unknown states (`checklist.test.ts`).
 - [x] Demo mode uses in-memory sample data with the same rules.
-- [x] Checked in demo mode at 1280px, 390px and 320px, English and Indonesian: ticking by mouse, by tapping the words and by keyboard; reporting and removing a problem; adding, editing, archiving and restoring a list; earlier days; the longest names and tasks. No horizontal overflow, no console errors, and the focus returns to the control that opened a dialog.
-- [x] Checked against simulated server answers at 1280px and 320px, English and Indonesian: Viewer, Staff and Supervisor, empty states, a refused read and retry. A tick goes back when saving fails, and a colleague's change is shown instead of overwritten.
+- [x] Checked in demo mode at 1280px, 390px and 320px, English and Indonesian: ticking by mouse, by tapping the words and by keyboard; reporting and removing a problem; adding, editing, archiving and restoring a list; earlier days; the longest names and tasks. No horizontal overflow, no console errors, and the focus returns to the control that opened a dialog and stays on the page after going back to today. Tapping a note does not tick its task.
+- [x] Checked against simulated server answers at 1280px and 320px, English and Indonesian: Viewer, Staff and Supervisor, empty states, a refused read and retry. A tick goes back when saving fails, a reload during a slow save keeps it, and a colleague's change is shown instead of overwritten.
 
 ## Required before staff use
 

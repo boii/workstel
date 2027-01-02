@@ -18,7 +18,7 @@ Grants live in `workstel_private.module_access` with `module_id = 'checklist'` a
 - Nothing has to be finished, and tasks can be done in any order. A tick can be taken back; a task with a note then shows its problem again.
 - Today and yesterday can be filled in, by the hotel day (Asia/Jakarta). Older days are a record.
 - A day gets its own copy of the list with the first tick. A later change of the list never changes an earlier day. Until that first tick, yesterday shows the list as it is now.
-- Editing a list changes today at once. A task that is no longer in the list but was already filled in today stays visible for the day. A reworded task is a new task, because nobody has done the new wording yet.
+- Editing a list changes today at once. A task that is no longer in the list but was already filled in today stays visible for the day. A reworded task is a new task, because nobody has done the new wording yet; the server refuses a changed text under the old task's ID.
 - An earlier day also shows lists that existed then and were not filled in. After archiving a list, only the days that were filled in remain.
 - A list stays in its department.
 - A shift is a list of its own, with the shift in its name.
@@ -31,13 +31,17 @@ Migration `supabase/migrations/202701020003_daily_checklist.sql` (requires the m
 - `checklist_save_list(hotel, department, input, list?, expectedVersion?, action)`: `save`, `archive` or `restore`, with optimistic versioning. At most 100 tasks of 200 characters per list and 50 active lists per department.
 - `checklist_set_item(hotel, list, day, item, state, note, expectedVersion)`: `done`, `issue` or `open`. Sending what is already recorded changes nothing, so a retry or a second colleague is safe.
 
-Every permitted read, every write and every refusal is audited under `checklist.*` with actor, scope, resource and outcome, without notes. Error codes: `ACCESS_DENIED`, `INVALID_INPUT`, `VERSION_CONFLICT`, `LIST_LIMIT`, `DAY_CLOSED`, `LIST_ARCHIVED`.
+Every permitted read, every write and every refusal is audited under `checklist.*` with actor, scope, resource and outcome, without notes. An open page reads once a minute, so a page that stays in view all day adds up to 1440 events (Room Turnaround: 2880). The event of a tick names the task, not its list or day, and a repeated tick is logged again although it changed nothing.
+
+Names, ticks, notes and audit events are kept without a time limit; how long to keep them is not decided yet (SEC-13). A note can be changed on the page only while its day can be filled in; after that, an operator has to do it in the database.
+
+Error codes: `ACCESS_DENIED`, `INVALID_INPUT`, `VERSION_CONFLICT`, `LIST_LIMIT`, `DAY_CLOSED`, `LIST_ARCHIVED`.
 
 The name next to a tick comes from the platform profile under an approved contract; see [docs/decisions/contracts.md](../../../docs/decisions/contracts.md).
 
 ## Frontend
 
-`pages/ModuleListPage.vue` uses `live-api.ts` in production and `demo-api.ts` (in memory) in demo mode. Lists open in place; a single list is open from the start. A tick shows at once and goes back when saving fails. The page reloads quietly every minute and when it comes back into view, but not while a dialog is open.
+`pages/ModuleListPage.vue` uses `live-api.ts` in production and `demo-api.ts` (in memory) in demo mode. Lists open in place; a single list is open from the start. A tick shows at once and goes back when saving fails. Only the box and the words of the task tick it, not its note. The page reloads quietly every minute and when it comes back into view, but not while a dialog is open.
 
 ## Growing later
 

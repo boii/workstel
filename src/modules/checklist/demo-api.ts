@@ -1,6 +1,6 @@
 import { ModuleRequestError } from '../../core/module-rpc';
 import type { ChecklistApi } from './api';
-import type { DayItem, DayList } from './types';
+import type { DayItem, DayList, ListInput } from './types';
 import { addDays, canFillIn, hotelToday } from './validation';
 
 export const demoHotelId = 'demo-hotel';
@@ -149,6 +149,9 @@ export function createDemoChecklistApi(): ChecklistApi {
       }
       const list = find(existing.id);
       if (list.version !== existing.version) throw new ModuleRequestError('VERSION_CONFLICT');
+      const known = (item: ListInput['items'][number]) =>
+        !item.id || list.items.some((entry) => entry.id === item.id && entry.text === item.text);
+      if (!input.items.every(known)) throw new ModuleRequestError('INVALID_INPUT');
       Object.assign(list, { name, items, version: list.version + 1 });
       const run = runs.get(runKey(list.id, hotelToday()));
       if (!run) return;

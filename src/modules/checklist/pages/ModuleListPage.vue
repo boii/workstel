@@ -63,7 +63,8 @@ const loading = ref(true);
 const failure = ref('');
 const { notice, undoAction, show: showNotice } = useUndoNotice();
 let controller: AbortController | null = null;
-// Counts the starts and ends of saves. A quiet reload that overlapped one may hold old data.
+// Counts the starts and ends of saves. A quiet reload that overlapped one may hold old data, also
+// when the save is still running at the end.
 let saves = 0;
 
 const formOpen = ref(false);
@@ -90,7 +91,7 @@ async function load(quiet = false) {
       signal,
     );
     if (signal.aborted) return;
-    if (quiet && saves !== savesBefore) {
+    if (quiet && (saves !== savesBefore || saving.value.size)) {
       if (!saving.value.size) void load(true);
       return;
     }
@@ -128,6 +129,13 @@ onBeforeUnmount(() => {
 
 function goTo(value: string | null) {
   chosenDay.value = value && value < today.value ? value : null;
+}
+/** The day buttons. Back at today, the button that was used is gone or disabled. */
+async function step(value: string | null) {
+  goTo(value);
+  await nextTick();
+  if (isToday.value)
+    document.querySelector<HTMLElement>('.checklist-days .v-btn')?.focus({ preventScroll: true });
 }
 // The field reports every key while someone types a year, so it is read only when it is a day that
 // can have lists. Anything else gives way to the shown day when the field is left.
@@ -314,7 +322,7 @@ const { toggle: toggleArchive } = useOptimisticArchive({
             variant="text"
             :aria-label="messages.previousDay"
             :title="messages.previousDay"
-            @click="goTo(addDays(shownDay, -1))"
+            @click="step(addDays(shownDay, -1))"
           />
           <v-text-field
             v-model="typedDay"
@@ -334,7 +342,7 @@ const { toggle: toggleArchive } = useOptimisticArchive({
             :disabled="isToday"
             :aria-label="messages.nextDay"
             :title="messages.nextDay"
-            @click="goTo(addDays(shownDay, 1))"
+            @click="step(addDays(shownDay, 1))"
           />
           <p
             class="checklist-day-text"
@@ -351,7 +359,7 @@ const { toggle: toggleArchive } = useOptimisticArchive({
             v-if="!isToday"
             variant="text"
             color="primary"
-            @click="goTo(null)"
+            @click="step(null)"
             >{{ messages.today }}</v-btn
           >
         </div>
