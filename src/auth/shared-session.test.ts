@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
 import { makeSessionHandler } from '../../backend/auth/session';
 import { confirmPassword } from './confirm-password';
-import { createSessionFetch } from './sessionFetch';
+import { createSessionFetch, endCookieSession } from './sessionFetch';
 import { cookieMarker, readUser, sessionId, sharedSession } from './shared-session';
 import { createAuthStorage, takeAccessToken } from './storage';
 
@@ -32,6 +32,7 @@ function browser() {
   let requests = 0;
   let acceptsNobody = false;
   let refusal = 0;
+  let offline = false;
   const authService: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     const id = sessionId(new Headers(init?.headers).get('authorization')?.slice(7));
@@ -70,6 +71,7 @@ function browser() {
   function tab(delay = 0, leavingDelay = 0) {
     const network: typeof fetch = async (input, init) => {
       const url = String(input);
+      if (offline) throw new TypeError('Failed to fetch');
       if (!url.startsWith('/api/session')) return authService(input, init);
       const headers = new Headers(init?.headers);
       headers.set('Origin', origin);
@@ -97,6 +99,7 @@ function browser() {
       client,
       (token) => readUser(service, 'public-key', token, network),
       channel + '-sign-out',
+      () => endCookieSession(service, network),
     );
     opened.push(shared.close);
     // The same steps as useAuth, without the workspace access.
@@ -160,6 +163,7 @@ function browser() {
     alive: () => [...alive],
     requests: () => requests,
     acceptNobody: () => (acceptsNobody = true),
+    goOffline: (value: boolean) => (offline = value),
     /** The status with which the service refuses to renew a session; 0 renews again. */
     refuseRenewal: (status: number) => (refusal = status),
   };
@@ -309,6 +313,25 @@ test('a new sign-in waits for the sign-out before it', async () => {
   const reopened = shared.tab();
   await reopened.restore();
   assert.equal(await reopened.own(), 's3', 'the cookie holds the new sign-in');
+});
+
+test('signing out without internet fails, and signing out again ends the session', async () => {
+  const shared = browser();
+  const tab = shared.tab();
+  await tab.signIn();
+  await settle();
+  shared.goOffline(true);
+  await assert.rejects(tab.signOut());
+  assert.equal(tab.screen(), '', 'the screen signs out at once');
+  assert.equal(await tab.own(), null);
+  await assert.rejects(tab.signOut(), 'still offline');
+  shared.goOffline(false);
+  assert.deepEqual(shared.alive(), ['s1']);
+  await tab.signOut();
+  assert.deepEqual(shared.alive(), []);
+  const reopened = shared.tab();
+  await reopened.restore();
+  assert.equal(await reopened.own(), null);
 });
 
 test('a service that refuses every session ends on the sign-in page, without a loop', async () => {

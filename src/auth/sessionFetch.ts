@@ -1,3 +1,11 @@
+/** Ends the session in the cookie, without needing its access token. */
+export async function endCookieSession(
+  supabaseUrl: string,
+  fetcher: typeof fetch = globalThis.fetch,
+): Promise<void> {
+  const response = await createSessionFetch(supabaseUrl, fetcher)(supabaseUrl + '/auth/v1/logout');
+  if (!response.ok) throw Error('Sign-out failed');
+}
 /** Route token exchange through the same-origin HttpOnly cookie bridge. */
 export function createSessionFetch(
   supabaseUrl: string,

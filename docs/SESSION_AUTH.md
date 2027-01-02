@@ -34,8 +34,10 @@ Known remainders:
 - Two confirmations at the same moment in two tabs can leave one unused session at the
   sign-in service, without a cookie. Two other rare sequences of a confirmation and a sign-out
   can do the same.
-- If the browser is offline or the sign-in service fails during a sign-out, the cookie or the
-  session can stay. The screen does not say so.
+- If the browser is offline during a sign-out, the cookie and its session stay. The screen signs
+  out, says that it is not finished and offers to sign out again; a new sign-in in that page first
+  finishes it. Closing the page before that leaves the session in the browser.
+- If only the sign-in service fails, the cookie is cleared and its session can stay there, unused.
 
 Existing access tokens retain their Auth-issued expiry. Closing a tab does not
 sign out. Staff must explicitly sign out on shared devices.

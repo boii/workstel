@@ -500,6 +500,23 @@ function logout() {
             >{{ t('ssoPending') }}</v-alert
           >
           <v-alert
+            v-if="auth.signOutUnfinished.value"
+            type="warning"
+            variant="tonal"
+            role="alert"
+            class="mt-4"
+            :title="t('signOutUnfinished')"
+            ><p>{{ t('signOutUnfinishedHelp') }}</p>
+            <v-btn
+              class="mt-3"
+              variant="outlined"
+              prepend-icon="mdi-logout"
+              :loading="auth.signingOut.value"
+              @click="auth.signOut()"
+              >{{ t('signOutAgain') }}</v-btn
+            ></v-alert
+          >
+          <v-alert
             v-if="!runtime.demo && (auth.failure.value || !runtime.configured)"
             type="info"
             variant="tonal"

@@ -47,6 +47,8 @@ export function sharedSession(
   client: SupabaseClient,
   user: (accessToken: string) => Promise<User | null>,
   channelName: string,
+  /** Ends the session in the cookie. The SDK asks for that only while it holds a session itself. */
+  endCookieSession: () => Promise<void>,
 ) {
   /** Tells the other tabs that somebody signs out; the SDK's SIGNED_OUT has other causes too. */
   const signOuts = new BroadcastChannel(channelName);
@@ -101,13 +103,20 @@ export function sharedSession(
     }
   }
 
-  /** /api/session also ends the session in the cookie, so this does not wait for a renewal. */
+  /**
+   * /api/session also ends the session in the cookie, so this does not wait for a renewal.
+   * Rejects when the service could not be reached. The cookie then still holds the session, and
+   * calling this again ends it, also after this tab has dropped its own.
+   */
   async function signOut(): Promise<void> {
     const previous = leaving;
     const run = (async () => {
       await previous?.catch(() => undefined);
       signOuts.postMessage(null);
-      await client.auth.signOut({ scope: 'local' });
+      const held = await token();
+      const { error } = await client.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+      if (!held) await endCookieSession();
     })();
     leaving = run;
     try {

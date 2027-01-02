@@ -2,6 +2,7 @@ import { ref, onScopeDispose } from 'vue';
 import type { Session } from '@supabase/supabase-js';
 import { forgetSession, getSupabase } from './client';
 import { confirmPassword as confirmAccountPassword, endSession } from './confirm-password';
+import { endCookieSession } from './sessionFetch';
 import { cookieMarker, readUser, sharedSession } from './shared-session';
 import { runtime } from '../config/runtime';
 import { noModuleAccess, parseModuleAccess } from '../core/module-access';
@@ -30,7 +31,10 @@ export function useAuth() {
     moduleAccess = ref<ModuleAccess>(noModuleAccess),
     /** Signed in without workspace access, but allowed to use Casual Attendance self check-in.
      * The account has no staff_access; every self check-in RPC checks its link on the server. */
-    attendanceOnly = ref(false);
+    attendanceOnly = ref(false),
+    /** Signing out did not reach the server, so loading the page again would sign in again. */
+    signOutUnfinished = ref(false),
+    signingOut = ref(false);
   let generation = 0;
   let stop: (() => void) | undefined;
   let shared: ReturnType<typeof sharedSession> | undefined;
@@ -39,6 +43,7 @@ export function useAuth() {
       getSupabase(),
       (token) => readUser(runtime.supabaseUrl, runtime.anonKey, token),
       'workstel-sign-out',
+      () => endCookieSession(runtime.supabaseUrl),
     ));
   async function synchronize(session: Session | null) {
     const current = ++generation;
@@ -74,6 +79,7 @@ export function useAuth() {
         if (current !== generation) return;
         const linked = self.error ? undefined : self.data?.data?.linked;
         attendanceOnly.value = typeof linked === 'boolean';
+        signOutUnfinished.value = false;
         email.value = attendanceOnly.value ? (user.email ?? '') : '';
         failure.value = attendanceOnly.value ? null : 'accessDenied';
         return;
@@ -101,6 +107,7 @@ export function useAuth() {
       vaultReady.value = data.meta?.vaultPolicy === 'private-v1';
       email.value = user.email ?? '';
       failure.value = null;
+      signOutUnfinished.value = false;
       authenticated.value = true;
     } catch {
       if (current === generation) {
@@ -139,6 +146,8 @@ export function useAuth() {
       if (busy.value && (event === 'SIGNED_IN' || restoring.value)) return;
       // This tab is signing out, which also ends a session that still arrives.
       if (session && tab().signingOut()) return;
+      // A late renewal of the session that somebody wanted to end.
+      if (event === 'TOKEN_REFRESHED' && signOutUnfinished.value) return;
       queueMicrotask(() => {
         // Another tab can send this too; the SDK then still holds a session here. When somebody
         // signed out there, it can be newer than the one that tab has ended, so end it as well.
@@ -174,6 +183,11 @@ export function useAuth() {
     }
     // The initial auth event also handles OAuth callbacks and token expiry.
   }
+  /** A new sign-in replaces the cookie, so an earlier sign-out comes first. */
+  async function finishSignOut() {
+    await tab().signedOut();
+    if (signOutUnfinished.value) await signOut();
+  }
   async function signIn(email: string, password: string) {
     if (busy.value) return;
     if (!runtime.configured || !emailEnabled.value) {
@@ -183,7 +197,7 @@ export function useAuth() {
     busy.value = true;
     failure.value = null;
     try {
-      await tab().signedOut();
+      await finishSignOut();
       const { data, error } = await getSupabase().auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -211,7 +225,7 @@ export function useAuth() {
     busy.value = true;
     failure.value = null;
     try {
-      await tab().signedOut();
+      await finishSignOut();
       const { error } = await getSupabase().auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -241,10 +255,15 @@ export function useAuth() {
     email.value = '';
     vaultReady.value = false;
     moduleAccess.value = noModuleAccess;
+    signingOut.value = true;
     try {
       if (runtime.configured) await tab().signOut();
+      signOutUnfinished.value = false;
     } catch {
-      failure.value = 'authFailed';
+      forgetSession();
+      signOutUnfinished.value = true;
+    } finally {
+      signingOut.value = false;
     }
   }
   onScopeDispose(() => {
@@ -270,5 +289,7 @@ export function useAuth() {
     confirmPassword,
     google,
     signOut,
+    signOutUnfinished,
+    signingOut,
   };
 }
