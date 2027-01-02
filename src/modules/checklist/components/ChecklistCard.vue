@@ -53,7 +53,6 @@ const stateLabel = (item: DayItem) =>
 </script>
 <template>
   <li
-    :id="'checklist-card-' + list.id"
     class="checklist-card"
     :class="{ 'checklist-card--archived': list.status === 'archived' }"
   >
@@ -166,7 +165,6 @@ const stateLabel = (item: DayItem) =>
         </component>
         <v-btn
           v-if="editable"
-          :id="'checklist-report-' + item.id"
           :icon="item.state === 'issue' ? 'mdi-comment-edit-outline' : 'mdi-alert-circle-outline'"
           variant="text"
           class="checklist-report"

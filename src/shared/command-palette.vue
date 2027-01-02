@@ -4,6 +4,7 @@ import { usePhone } from './breakpoints';
 import { t } from '../i18n';
 import { usePersistedRef } from '../core/use-persisted-ref';
 import { focusFieldInput } from '../core/focus-field';
+import { useReturnFocus } from './use-return-focus';
 import type { FocusableField } from '../core/focus-field';
 
 export interface PaletteItem {
@@ -27,6 +28,8 @@ const query = ref('');
 const active = ref(0);
 const listRef = ref<HTMLElement | null>(null);
 const searchField = ref<FocusableField | null>(null);
+const content = ref<HTMLElement | null>(null);
+useReturnFocus(open, () => content.value);
 // Only item identifiers are remembered; no record data leaves the session.
 const recent = usePersistedRef<string[]>(
   'workstel.palette.recent',
@@ -149,7 +152,10 @@ function onKeydown(event: KeyboardEvent) {
     scrollable
   >
     <v-card class="palette">
-      <div class="palette-search">
+      <div
+        ref="content"
+        class="palette-search"
+      >
         <v-text-field
           ref="searchField"
           v-model="query"

@@ -73,8 +73,6 @@ const formOpen = ref(false);
 const editing = ref<DayList | null>(null);
 const problemOpen = ref(false);
 const problem = ref<{ list: DayList; item: DayItem } | null>(null);
-/** Selector of the control that opened the dialog, which gets the focus back. */
-let opener = '';
 
 /** A quiet reload leaves the page as it is until the answer arrives, and ignores a failure. */
 async function load(quiet = false) {
@@ -217,7 +215,6 @@ let problemDay = '';
 function openProblem(list: DayList, item: DayItem) {
   problem.value = { list, item: { ...item } };
   problemDay = day.value;
-  opener = '#checklist-report-' + item.id;
   problemOpen.value = true;
 }
 async function saveProblem(state: ItemState, note: string) {
@@ -228,7 +225,6 @@ async function saveProblem(state: ItemState, note: string) {
 
 function openForm(list: DayList | null = null) {
   editing.value = list;
-  opener = list ? `#checklist-card-${list.id} [aria-haspopup='menu']` : '.module-primary-action';
   formOpen.value = true;
 }
 async function saveList(input: ListInput) {
@@ -237,13 +233,8 @@ async function saveList(input: ListInput) {
   saves++;
   await load(true);
 }
-// After a dialog closes, give the focus back and catch up with what colleagues did meanwhile.
-watch([formOpen, problemOpen], async ([form, report]) => {
-  if (form || report) return;
-  refresh();
-  await nextTick();
-  document.querySelector<HTMLElement>(opener)?.focus({ preventScroll: true });
-});
+// After a dialog closes, catch up with what colleagues did meanwhile.
+watch([formOpen, problemOpen], refresh);
 const { toggle: toggleArchive } = useOptimisticArchive({
   rows: lists,
   statusFilter: () => (showArchived.value ? 'all' : 'active'),

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { usePhone } from './breakpoints';
 import { t } from '../i18n';
 import { dialogWidth } from './dialog-widths';
+import { useReturnFocus } from './use-return-focus';
 
 const open = defineModel<boolean>({ required: true });
 const props = withDefaults(
@@ -47,6 +48,8 @@ const maxWidth = computed(
 const phone = usePhone();
 const insetPhone = computed(() => phone.value && props.fullscreen);
 const confirmDiscard = ref(false);
+const content = ref<HTMLElement | null>(null);
+useReturnFocus(open, () => content.value);
 // Close, Escape, an outside click, phone Back and the form's own Cancel all come here.
 function requestClose() {
   if (props.busy) return;
@@ -72,7 +75,10 @@ watch(open, (value) => {
     @update:model-value="(value: boolean) => (value ? (open = true) : requestClose())"
   >
     <v-card class="module-dialog">
-      <header class="module-dialog-header">
+      <header
+        ref="content"
+        class="module-dialog-header"
+      >
         <div class="module-dialog-heading">
           <div class="module-dialog-title">
             <h2>{{ title }}</h2>
