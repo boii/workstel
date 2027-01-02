@@ -11,6 +11,8 @@ export interface DayItem {
   /** 0 while nobody has touched the item that day. */
   version: number;
   byName: string;
+  /** The signed-in person filled it in. */
+  mine: boolean;
   at: string | null;
   /** Who marked the problem as solved, and when; the report itself stays as it was. */
   solvedBy: string;

@@ -65,6 +65,10 @@ export function toggled(item: Pick<DayItem, 'state' | 'note'>): { state: ItemSta
   return item.note ? { state: 'issue', note: item.note } : { state: 'open', note: '' };
 }
 
+/** Taking back the tick of a colleague asks first: a page that just reloaded turns a tick into that. */
+export const asksFirst = (item: Pick<DayItem, 'state' | 'mine'>) =>
+  item.state === 'done' && !item.mine;
+
 export function progress(items: Pick<DayItem, 'state' | 'solvedAt'>[]) {
   return {
     total: items.length,

@@ -29,6 +29,7 @@ export default ts.config(
         TextEncoder: 'readonly',
         navigator: 'readonly',
         HTMLElement: 'readonly',
+        Event: 'readonly',
         KeyboardEvent: 'readonly',
         window: 'readonly',
         setTimeout: 'readonly',

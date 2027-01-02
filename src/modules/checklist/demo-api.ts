@@ -23,6 +23,7 @@ const untouched: Entry = {
   note: '',
   version: 0,
   byName: '',
+  mine: false,
   at: null,
   ...unsolved,
 };
@@ -71,6 +72,7 @@ export function createDemoChecklistApi(): ChecklistApi {
           note: problem ?? '',
           version: 1,
           byName: by,
+          mine: false,
           at: new Date(day + 'T' + time + ':00+07:00').toISOString(),
           ...unsolved,
         });
@@ -229,6 +231,7 @@ export function createDemoChecklistApi(): ChecklistApi {
           note,
           version: entry.version + 1,
           byName: open ? '' : 'Demo Admin',
+          mine: !open,
           at: open ? null : new Date().toISOString(),
           ...unsolved,
         });

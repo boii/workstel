@@ -1,4 +1,5 @@
--- Rolls back migration 202701020004_checklist_open_problems.sql. Go back to the older frontend FIRST;
+-- Rolls back migrations 202701020004_checklist_open_problems.sql and 202701020005_checklist_own_ticks.sql,
+-- which both changed checklist_day_items. Go back to the older frontend FIRST;
 -- it works with the newer functions, so this file is only needed to remove them as well. It stops when
 -- problems were marked as solved, because that record would be lost. Run it before
 -- infra/rollback-daily-checklist.sql. The three functions below are those of 202701020003.
@@ -83,6 +84,6 @@ end$$;
 
 drop index public.checklist_entries_problems_idx;
 alter table public.checklist_entries drop column solved_at,drop column solved_by;
-delete from workstel_private.schema_migrations where version='202701020004';
+delete from workstel_private.schema_migrations where version in ('202701020004','202701020005');
 notify pgrst,'reload schema';
 commit;

@@ -23,6 +23,7 @@ export function parseItem(data: unknown): DayItem {
     !isText(raw.note) ||
     !isCount(raw.version) ||
     !isText(raw.by_name) ||
+    typeof raw.mine !== 'boolean' ||
     !(raw.at === null || isTime(raw.at)) ||
     !isText(raw.solved_by_name) ||
     !(raw.solved_at === null || isTime(raw.solved_at))
@@ -36,6 +37,7 @@ export function parseItem(data: unknown): DayItem {
     note: raw.note,
     version: Number(raw.version),
     byName: raw.by_name,
+    mine: raw.mine,
     at: raw.at as string | null,
     solvedBy: raw.solved_by_name,
     solvedAt: raw.solved_at as string | null,

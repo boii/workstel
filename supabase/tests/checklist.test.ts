@@ -269,7 +269,7 @@ test('Daily Checklist days record who did what and never change afterwards', asy
       const ticked = (await set(id, today, lobby, 'done', null, 0)).data!;
       assert.equal(ticked.state, 'done');
       assert.equal(ticked.version, 1);
-      assert.equal(ticked.by_name, 'user1');
+      assert.deepEqual([ticked.by_name, ticked.mine], ['user1', true]);
       assert.ok(ticked.at);
       assert.equal((await day()).data![0].started, true);
       assert.equal((await set(unknown, today, lobby, 'done', '', 0)).error, 'ACCESS_DENIED');
@@ -280,6 +280,18 @@ test('Daily Checklist days record who did what and never change afterwards', asy
       const same = (await set(id, today, lobby, 'done', '', 0)).data!;
       assert.equal(same.by_name, 'user1');
       assert.equal(same.version, 1);
+      // Each person sees only their own ticks as theirs, also with the same name.
+      assert.equal(same.mine, false);
+      assert.deepEqual(
+        (await items()).map((item) => item.mine),
+        [false, false, false],
+      );
+      await as(staffA);
+      assert.deepEqual(
+        (await items()).map((item) => item.mine),
+        [true, false, false],
+      );
+      await as(staffB);
       assert.equal((await set(id, today, lobby, 'open', '', 0)).error, 'VERSION_CONFLICT');
     });
 
@@ -289,7 +301,10 @@ test('Daily Checklist days record who did what and never change afterwards', asy
       assert.equal(noted.note, 'Tap leaks');
       assert.equal((await set(id, today, toilets, 'done', 'Tap leaks', 2)).data!.note, 'Tap leaks');
       const open = (await set(id, today, lobby, 'open', '', 1)).data!;
-      assert.deepEqual([open.state, open.by_name, open.at, open.version], ['open', '', null, 2]);
+      assert.deepEqual(
+        [open.state, open.by_name, open.mine, open.at, open.version],
+        ['open', '', false, null, 2],
+      );
       await set(id, today, lobby, 'done', '', 2);
     });
 
@@ -554,10 +569,6 @@ test('the rollback of open problems goes back to the functions before it', async
     );
   try {
     const rollback = await readFile('infra/rollback-checklist-problems.sql', 'utf8');
-    const migration = await readFile(
-      'supabase/migrations/202701020004_checklist_open_problems.sql',
-      'utf8',
-    );
     await as(supervisor);
     const id = String((await save({ name: 'Morning', items: [{ text: 'Lobby' }] })).data!.id);
     await direct("update public.checklist_lists set created_at=created_at - interval '9 days'");
@@ -599,7 +610,8 @@ test('the rollback of open problems goes back to the functions before it', async
     await as(staffA);
     assert.equal(((await day(yesterday)).data![0].items as Row[])[0].note, 'Lamp');
     await db.exec('reset role');
-    await db.exec(migration);
+    for (const file of ['202701020004_checklist_open_problems', '202701020005_checklist_own_ticks'])
+      await db.exec(await readFile('supabase/migrations/' + file + '.sql', 'utf8'));
     assert.deepEqual(await functions(), newest);
   } finally {
     await db.close();
@@ -635,7 +647,11 @@ test('the rollback removes Daily Checklist and leaves the other modules', async 
       0,
     );
     // The migrations can be applied again afterwards.
-    for (const file of ['202701020003_daily_checklist', '202701020004_checklist_open_problems'])
+    for (const file of [
+      '202701020003_daily_checklist',
+      '202701020004_checklist_open_problems',
+      '202701020005_checklist_own_ticks',
+    ])
       await db.exec(await readFile('supabase/migrations/' + file + '.sql', 'utf8'));
   } finally {
     await db.close();

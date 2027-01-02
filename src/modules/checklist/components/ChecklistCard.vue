@@ -6,7 +6,7 @@ import {
   useChecklistMessages,
 } from '../composables/useChecklistMessages';
 import type { DayItem, DayList } from '../types';
-import { progress } from '../validation';
+import { asksFirst, progress } from '../validation';
 
 /** One list on one day: a line that opens in place to show its items. */
 const props = defineProps<{
@@ -21,7 +21,11 @@ const props = defineProps<{
   busy: ReadonlySet<string>;
 }>();
 const open = defineModel<boolean>('open', { required: true });
-const emit = defineEmits<{ toggle: [item: DayItem]; report: [item: DayItem] }>();
+const emit = defineEmits<{
+  toggle: [item: DayItem];
+  untick: [item: DayItem];
+  report: [item: DayItem];
+}>();
 const messages = useChecklistMessages();
 const count = computed(() => progress(props.list.items));
 const complete = computed(() => count.value.total > 0 && count.value.done === count.value.total);
@@ -43,6 +47,12 @@ const solvedBy = (item: DayItem) =>
   [messages.value.solvedBy.replace('{name}', item.solvedBy), formatTime(item.solvedAt!, props.day)]
     .filter(Boolean)
     .join(' · ');
+/** Keeps the box ticked while the page asks; a tap on the words arrives here as well. */
+function pressBox(event: Event, item: DayItem) {
+  if (!asksFirst(item)) return;
+  event.preventDefault();
+  if (!props.busy.has(item.id)) emit('untick', item);
+}
 const shownState = (item: DayItem) => (item.solvedAt ? 'solved' : item.state);
 const stateIcon = {
   done: 'mdi-check-circle',
@@ -136,6 +146,7 @@ const stateLabel = (item: DayItem) =>
             :model-value="item.state === 'done'"
             :readonly="busy.has(item.id)"
             :aria-label="item.text"
+            @click="pressBox($event, item)"
             @update:model-value="emit('toggle', item)"
           />
           <v-icon

@@ -6,6 +6,7 @@ import { createLiveChecklistApi, parseDay, parseItem } from './live-api';
 import type { DayItem } from './types';
 import {
   addDays,
+  asksFirst,
   canFillIn,
   hotelToday,
   parseItems,
@@ -26,6 +27,7 @@ const item = {
   note: '',
   version: 1,
   by_name: 'Siti',
+  mine: false,
   at: '2027-01-02T00:10:00Z',
   solved_by_name: '',
   solved_at: null,
@@ -120,6 +122,14 @@ test('one tap ticks or unticks, and a note is never lost', () => {
   assert.deepEqual(toggled(solved), { state: 'issue', note: 'Light is off' });
 });
 
+test('only taking back the tick of a colleague asks first', () => {
+  assert.equal(asksFirst({ state: 'done', mine: false }), true);
+  assert.equal(asksFirst({ state: 'done', mine: true }), false);
+  assert.equal(asksFirst({ state: 'issue', mine: false }), false);
+  assert.equal(asksFirst({ state: 'open', mine: false }), false);
+  assert.equal(parseItem({ ...item, mine: true }).mine, true);
+});
+
 test('a solved problem no longer counts as a problem, and not as a done task', () => {
   const unsolved = { solvedAt: null };
   assert.deepEqual(
@@ -168,6 +178,7 @@ test('answers of another shape or hotel are refused', () => {
     { ...item, version: 1.5 },
     { ...item, at: 'yesterday' },
     { ...item, by_name: null },
+    { ...item, mine: undefined },
     { ...item, solved_by_name: undefined },
     { ...item, solved_at: 'today' },
   ])
@@ -274,7 +285,7 @@ test('the demo follows the rules of the server', async () => {
 
   const open = morning.items.find((entry) => entry.state === 'open')!;
   const done = await set(open, 'done');
-  assert.equal(done.byName, 'Demo Admin');
+  assert.deepEqual([done.byName, done.mine], ['Demo Admin', true]);
   await assert.rejects(set(open, 'issue', 'Late'), fails('VERSION_CONFLICT'));
   assert.equal((await set(open, 'done')).version, done.version, 'repeating changes nothing');
   assert.equal((await set(done, 'open')).byName, '');

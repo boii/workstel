@@ -10,6 +10,7 @@
 - [x] The first tick copies the list for that day, and later changes of the list leave earlier days alone. A refused tick does not start a day.
 - [x] A task that leaves the list stays visible today when it was already filled in.
 - [x] A colleague who ticks the same task keeps the first name.
+- [x] Taking back the tick of a colleague asks first, by mouse, by tapping the words and by keyboard. The box stays ticked meanwhile, and an own tick goes with one tap.
 - [x] Reads, writes and denials are audited under `checklist.*`, without notes.
 - [x] A changed text under the ID of an existing task is refused (`INVALID_INPUT`).
 - [x] A problem of an earlier day stays listed until someone with write access marks it as solved, also when its list is archived. A Viewer and another department cannot do that; a stale version is refused, repeating it is safe, and it can be undone. Who reported it stays visible.
@@ -32,6 +33,11 @@ Open problems:
 
 - [x] Operator applies `202701020004_checklist_open_problems.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
 - [ ] Signed-in check on the live server: a problem reported today is listed tomorrow, and disappears for a colleague after "Mark as solved".
+
+Ticks of a colleague:
+
+- [ ] Operator applies `202701020005_checklist_own_ticks.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
+- [ ] Signed-in check on the live server with two accounts: the tick of the other person asks, an own tick does not.
 
 ## Not implemented
 
