@@ -1,9 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient, SupportedStorage } from '@supabase/supabase-js';
 import { runtime } from '../config/runtime';
 import { createAuthStorage } from './storage';
 import { createSessionFetch } from './sessionFetch';
+const storageKey = 'workstel-auth';
 let client: SupabaseClient | undefined;
+let storage: SupportedStorage | undefined;
 export function getSupabase(): SupabaseClient {
   if (!runtime.configured) throw Error('Production authentication is not configured.');
   if (!client)
@@ -12,11 +14,15 @@ export function getSupabase(): SupabaseClient {
       auth: {
         flowType: 'pkce',
         persistSession: true,
-        storage: createAuthStorage(window.sessionStorage),
-        storageKey: 'workstel-auth',
+        storage: (storage = createAuthStorage(window.sessionStorage)),
+        storageKey,
         detectSessionInUrl: true,
         autoRefreshToken: true,
       },
     });
   return client;
+}
+/** Drops this tab's session from memory, without telling the service or the other tabs. */
+export function forgetSession(): void {
+  void storage?.removeItem(storageKey);
 }

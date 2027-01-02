@@ -1,11 +1,8 @@
 import { ref, onScopeDispose } from 'vue';
 import type { Session } from '@supabase/supabase-js';
-import { getSupabase } from './client';
-import {
-  confirmPassword as confirmAccountPassword,
-  endSession,
-  sessionId,
-} from './confirm-password';
+import { forgetSession, getSupabase } from './client';
+import { confirmPassword as confirmAccountPassword, endSession } from './confirm-password';
+import { cookieMarker, readUser, sharedSession } from './shared-session';
 import { runtime } from '../config/runtime';
 import { noModuleAccess, parseModuleAccess } from '../core/module-access';
 import type { ModuleAccess } from '../core/module-access';
@@ -36,6 +33,11 @@ export function useAuth() {
     attendanceOnly = ref(false);
   let generation = 0;
   let stop: (() => void) | undefined;
+  let shared: ReturnType<typeof sharedSession> | undefined;
+  const tab = () =>
+    (shared ??= sharedSession(getSupabase(), (token) =>
+      readUser(runtime.supabaseUrl, runtime.anonKey, token),
+    ));
   async function synchronize(session: Session | null) {
     const current = ++generation;
     if (!session) {
@@ -51,15 +53,15 @@ export function useAuth() {
       const client = getSupabase();
       // The three checks are independent, so they run together. Every RPC still verifies the
       // token on the server, and nothing is applied unless the user check also succeeds.
-      const [userResult, sessionResult, modules] = await Promise.all([
-        client.auth.getUser(),
-        client.rpc('workstel_session'),
-        client.rpc('workstel_module_access'),
-      ]);
-      const { data: user, error: userError } = userResult;
-      if (userError || !user.user) throw Error('Invalid session');
-      const { data, error } = sessionResult;
+      const verified = await tab().verify(
+        session,
+        () => current === generation,
+        () => Promise.all([client.rpc('workstel_session'), client.rpc('workstel_module_access')]),
+      );
       if (current !== generation) return;
+      if (!verified) throw Error('Invalid session');
+      const { user } = verified;
+      const [{ data, error }, modules] = verified.loaded;
       if (error) throw error;
       if (!Array.isArray(data?.data) || !data.data.length) {
         authenticated.value = false;
@@ -70,7 +72,7 @@ export function useAuth() {
         if (current !== generation) return;
         const linked = self.error ? undefined : self.data?.data?.linked;
         attendanceOnly.value = typeof linked === 'boolean';
-        email.value = attendanceOnly.value ? (user.user.email ?? '') : '';
+        email.value = attendanceOnly.value ? (user.email ?? '') : '';
         failure.value = attendanceOnly.value ? null : 'accessDenied';
         return;
       }
@@ -95,7 +97,7 @@ export function useAuth() {
       moduleAccess.value = modules.error ? noModuleAccess : parseModuleAccess(modules.data);
       assignments.value = rows as StaffAssignment[];
       vaultReady.value = data.meta?.vaultPolicy === 'private-v1';
-      email.value = user.user.email ?? '';
+      email.value = user.email ?? '';
       failure.value = null;
       authenticated.value = true;
     } catch {
@@ -126,27 +128,18 @@ export function useAuth() {
       return false;
     }
   }
-  /** A sign-in in another tab replaced the shared cookie and may have ended the session that this
-   * tab still uses. Take the new one from the cookie; its refresh event then checks the access. */
-  async function signedIn(session: Session | null) {
-    const client = getSupabase();
-    const current = generation;
-    const own = (await client.auth.getSession()).data.session;
-    if (sessionId(own?.access_token) === sessionId(session?.access_token)) {
-      // Signing out in the meantime wins.
-      if (current === generation) await synchronize(session);
-      return;
-    }
-    await client.auth.refreshSession({ refresh_token: 'http-only-session' });
-  }
   async function start() {
     if (runtime.demo || !runtime.configured || stop) return;
     const client = getSupabase();
     const { data } = client.auth.onAuthStateChange((event, session) => {
       // Password sign-in synchronizes once below; token refresh still rechecks access.
       if (busy.value && (event === 'SIGNED_IN' || restoring.value)) return;
+      // This tab is signing out; a session that still arrives is ended by that sign-out.
+      if (session && tab().signingOut()) return;
       queueMicrotask(() => {
-        void (event === 'SIGNED_IN' ? signedIn(session) : synchronize(session));
+        // Another tab can send this too; the SDK then still holds the ended session here.
+        if (event === 'SIGNED_OUT') forgetSession();
+        void synchronize(session);
       });
     });
     stop = () => data.subscription.unsubscribe();
@@ -159,7 +152,7 @@ export function useAuth() {
       const initial = await client.auth.getSession();
       if (!initial.data.session) {
         busy.value = true;
-        const restored = await client.auth.refreshSession({ refresh_token: 'http-only-session' });
+        const restored = await client.auth.refreshSession(cookieMarker);
         await synchronize(restored.data.session);
         busy.value = false;
       }
@@ -182,6 +175,7 @@ export function useAuth() {
     busy.value = true;
     failure.value = null;
     try {
+      await tab().signedOut();
       const { data, error } = await getSupabase().auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -209,6 +203,7 @@ export function useAuth() {
     busy.value = true;
     failure.value = null;
     try {
+      await tab().signedOut();
       const { error } = await getSupabase().auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -239,7 +234,7 @@ export function useAuth() {
     vaultReady.value = false;
     moduleAccess.value = noModuleAccess;
     try {
-      if (runtime.configured) await getSupabase().auth.signOut({ scope: 'local' });
+      if (runtime.configured) await tab().signOut();
     } catch {
       failure.value = 'authFailed';
     }

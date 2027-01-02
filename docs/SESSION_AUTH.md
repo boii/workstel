@@ -14,7 +14,16 @@ does not extend that deadline. A new password sign-in starts a new deadline.
 Confirming a sign-in (SEC-23) is a new password sign-in: the browser then ends the
 session it replaced, with that session's own access token. This is best effort; if
 the request is lost, the replaced session stays until the sign-in service ends it.
-Other tabs hear about the new sign-in and take it from the cookie.
+
+All tabs share the cookie, but each keeps its own access token in memory. So every sign-in
+event is checked by `src/auth/shared-session.ts`, never with the SDK's `getUser()`: that call
+signs out every tab when it meets a session that has ended. A tab takes the session from the
+cookie when the event is about another session, or when the service no longer accepts its own.
+The second case also covers a tab that was asleep and missed the event; until somebody returns
+to it, or its token expires, it still holds the ended session. Signing out waits for a session
+that is on its way, because its answer would set the cookie again; a new sign-in waits for the
+sign-out before it.
+
 Existing access tokens retain their Auth-issued expiry. Closing a tab does not
 sign out. Staff must explicitly sign out on shared devices.
 

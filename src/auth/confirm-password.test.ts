@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
 import { makeSessionHandler } from '../../backend/auth/session';
-import { confirmPassword, endSession, sessionId } from './confirm-password';
+import { confirmPassword, endSession } from './confirm-password';
 import { createSessionFetch } from './sessionFetch';
+import { sessionId } from './shared-session';
 import { createAuthStorage } from './storage';
 
 const origin = 'https://workstel.pages.dev';
@@ -29,7 +30,7 @@ function browser() {
     if (url.pathname.endsWith('/user'))
       return id && alive.has(id)
         ? Response.json(user)
-        : Response.json({ code: 'session_not_found' }, { status: 403 });
+        : Response.json({ error_code: 'session_not_found' }, { status: 403 });
     if (url.pathname.endsWith('/logout')) {
       assert.equal(url.search, '?scope=local', 'other devices stay signed in');
       assert.equal(headers.get('apikey'), 'public-key');

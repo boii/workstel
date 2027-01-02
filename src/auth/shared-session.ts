@@ -1,0 +1,124 @@
+import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
+
+/** Stands for the refresh token in the HttpOnly cookie; it is never a credential itself. */
+export const cookieMarker = { refresh_token: 'http-only-session' };
+
+/** The sign-in service's ID of the session that an access token belongs to. */
+export function sessionId(accessToken: string | undefined): string | undefined {
+  try {
+    const claims = accessToken!.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
+    const id = JSON.parse(atob(claims)).session_id;
+    return typeof id === 'string' ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Asks the sign-in service who is signed in; null when it no longer accepts the token.
+ * The SDK's getUser() is not used here: when a session has ended, it signs out every tab,
+ * also the ones that already use the next session.
+ */
+export async function readUser(
+  supabaseUrl: string,
+  anonKey: string,
+  accessToken: string,
+  fetcher: typeof fetch = globalThis.fetch,
+): Promise<User | null> {
+  const response = await fetcher(supabaseUrl + '/auth/v1/user', {
+    headers: { apikey: anonKey, Authorization: 'Bearer ' + accessToken },
+    credentials: 'omit',
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(20000),
+  });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw Error('Sign-in service unavailable');
+  const user = (await response.json()) as User | null;
+  if (typeof user?.id !== 'string') throw Error('Invalid user response');
+  return user;
+}
+
+/**
+ * The session of this tab. All tabs share one cookie, but each keeps its own access token in
+ * memory, so a new sign-in in one tab leaves the others with a session that has ended.
+ */
+export function sharedSession(
+  client: SupabaseClient,
+  user: (accessToken: string) => Promise<User | null>,
+) {
+  let renewing: Promise<void> | undefined;
+  let leaving: Promise<void> | undefined;
+  /** Sessions taken from the cookie since the service last accepted one; stops a loop. */
+  let refused = 0;
+  const token = async () => (await client.auth.getSession()).data.session?.access_token;
+
+  /** Takes the session that the cookie holds now. When that fails, the tab keeps its own. */
+  function renew(): Promise<void> {
+    const run = client.auth
+      .refreshSession(cookieMarker)
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        if (renewing === run) renewing = undefined;
+      });
+    return (renewing = run);
+  }
+
+  /**
+   * Checks the session of a sign-in event and runs `load` beside the check. Moves this tab to
+   * the session in the cookie when the event is about another one, or when its own has ended.
+   * Null means: not signed in, or no longer `wanted`.
+   */
+  async function verify<T>(
+    session: Session,
+    wanted: () => boolean,
+    load: () => Promise<T>,
+  ): Promise<{ user: User; loaded: T } | null> {
+    const own = await token();
+    if (!wanted()) return null;
+    if (sessionId(own) !== sessionId(session.access_token)) await renew();
+    for (;;) {
+      const current = await token();
+      if (!current || !wanted()) return null;
+      const [account, loaded] = await Promise.all([user(current), load()]);
+      if (!wanted()) return null;
+      if (account) {
+        refused = 0;
+        return { user: account, loaded };
+      }
+      if (refused >= 2) return null;
+      await renew();
+      if ((await token()) === current) return null;
+      refused++;
+    }
+  }
+
+  /** Waits for a session that is on its way, because its answer would set the cookie again. */
+  async function signOut(): Promise<void> {
+    const previous = leaving;
+    const run = (async () => {
+      await previous?.catch(() => undefined);
+      await renewing;
+      await client.auth.signOut({ scope: 'local' });
+    })();
+    leaving = run;
+    try {
+      await run;
+    } finally {
+      if (leaving === run) leaving = undefined;
+    }
+  }
+
+  return {
+    verify,
+    signOut,
+    signingOut: () => leaving !== undefined,
+    /** A new sign-in waits for this, so that an earlier sign-out cannot end it. */
+    signedOut: async () => {
+      await leaving?.catch(() => undefined);
+    },
+  };
+}
