@@ -733,7 +733,7 @@ Frontend only; no migration and no change to an edge function. Users, changing a
 
 ## Daily Checklist — 2 January 2027
 
-Not released yet.
+Released on 2 January 2027 at 19:37 WIB: commit 9851149, migration applied after a backup, Pages deployment `e56bd664`. The checks after the migration and `scripts/verify-pages-deployment.mjs` passed. Nothing that needs a sign-in was tested on the live server.
 
 Migration `202701020003_daily_checklist.sql` adds the `checklist` module for Housekeeping: three tables, three functions and its row in `installed_modules`. It gives nobody access and adds no lists. It replaces the two checks that hold the module names, with `checklist` added, and changes no other function or record.
 

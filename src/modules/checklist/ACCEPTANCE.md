@@ -20,7 +20,7 @@
 
 ## Required before staff use
 
-- [ ] Operator applies `202701020003_daily_checklist.sql` on the hotel server after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
+- [x] Operator applied `202701020003_daily_checklist.sql` on the hotel server after a backup, then deployed the frontend (see `docs/DEPLOYMENT.md`).
 - [ ] A developer gives the Housekeeping staff their role for Daily Checklist in Users.
 - [ ] A Housekeeping Supervisor adds the first one or two lists.
 - [ ] Signed-in check on the live server: two people tick the same list, a Viewer sees it without boxes, and the next day starts empty.
