@@ -766,7 +766,7 @@ Migration `202701020005_checklist_own_ticks.sql` replaces one function, `workste
 
 ## Checks and history in Daily Checklist — 2 January 2027
 
-Not released yet. The owner chose to release it without an independent review.
+Released on 2 January 2027 at 22:25 WIB: commit eb4e3bf, migration applied after a backup, Pages deployment `f32a1952`. The checks after the migration and `scripts/verify-pages-deployment.mjs` passed. The owner chose to release it without an independent review. Nothing that needs a sign-in was tested on the live server.
 
 Migration `202701020006_checklist_checks.sql` adds the table `checklist_events` and seven columns to `checklist_entries`, replaces `checklist_day_items`, `checklist_set_item` and `checklist_solve_problem`, and adds `checklist_check_item` and `checklist_item_history`. It fills the new columns and the history from what is recorded now. It removes no record and changes no access.
 

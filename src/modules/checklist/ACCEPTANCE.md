@@ -46,7 +46,7 @@ Ticks of a colleague:
 
 Checks and history:
 
-- [ ] Operator applies `202701020006_checklist_checks.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
+- [x] Operator applies `202701020006_checklist_checks.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
 - [ ] Signed-in check on the live server with two accounts: one ticks, the other marks it as checked and asks for another task again, and both see it in the history.
 
 ## Not implemented
