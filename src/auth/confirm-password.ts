@@ -49,7 +49,7 @@ export async function confirmPassword(
     void shown.endSession(replaced.access_token);
     // Signing out while the password was checked wins over the sign-in that arrived after it.
     if (shown.email() !== email) {
-      await shown.signOut();
+      await Promise.all([shown.signOut(), shown.endSession(data.session.access_token)]);
       return 'confirmSignInFailed';
     }
     return data.user.id === replaced.user.id ? 'confirmed' : 'confirmSignInFailed';

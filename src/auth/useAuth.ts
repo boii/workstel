@@ -134,7 +134,7 @@ export function useAuth() {
     const { data } = client.auth.onAuthStateChange((event, session) => {
       // Password sign-in synchronizes once below; token refresh still rechecks access.
       if (busy.value && (event === 'SIGNED_IN' || restoring.value)) return;
-      // This tab is signing out; a session that still arrives is ended by that sign-out.
+      // This tab is signing out, which also ends a session that still arrives.
       if (session && tab().signingOut()) return;
       queueMicrotask(() => {
         // Another tab can send this too; the SDK then still holds the ended session here.

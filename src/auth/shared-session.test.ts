@@ -3,6 +3,7 @@ import { after, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createClient } from '@supabase/supabase-js';
 import type { Session } from '@supabase/supabase-js';
+import { makeSessionHandler } from '../../backend/auth/session';
 import { confirmPassword } from './confirm-password';
 import { createSessionFetch } from './sessionFetch';
 import { cookieMarker, readUser, sessionId, sharedSession } from './shared-session';
@@ -12,6 +13,7 @@ import { createAuthStorage } from './storage';
 Object.assign(globalThis, { window: {}, document: { visibilityState: 'hidden' } });
 console.warn = () => undefined; // The SDK warns about several clients on one page.
 
+const origin = 'https://workstel.pages.dev';
 const service = 'https://auth.example.com';
 const email = 'staff@example.com';
 const user = { id: 'fictional-id', aud: 'authenticated', email };
@@ -25,46 +27,57 @@ let tokens = 0;
 function browser() {
   const channel = 'test-' + ++browsers;
   const alive = new Set<string>();
-  let cookie: string | null = null;
+  let cookie = '';
   let count = 0;
   let requests = 0;
   let acceptsNobody = false;
-  const reply = (id: string) =>
-    Response.json({
-      access_token: ['{}', JSON.stringify({ session_id: id, jti: ++tokens }), 'signature']
+  const authService: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const id = sessionId(new Headers(init?.headers).get('authorization')?.slice(7));
+    requests++;
+    await wait(1);
+    if (url.pathname.endsWith('/user'))
+      return id && alive.has(id) && !acceptsNobody
+        ? Response.json(user)
+        : Response.json({ error_code: 'session_not_found' }, { status: 403 });
+    if (url.pathname.endsWith('/logout'))
+      return new Response(null, { status: id && alive.delete(id) ? 204 : 403 });
+    const body = JSON.parse(String(init?.body));
+    if (body.password) alive.add('s' + ++count);
+    const next: string = body.password ? 's' + count : body.refresh_token;
+    if (!alive.has(next)) return Response.json({}, { status: 400 });
+    return Response.json({
+      access_token: ['{}', JSON.stringify({ session_id: next, jti: ++tokens }), 'signature']
         .map((part) => Buffer.from(part).toString('base64url'))
         .join('.'),
-      refresh_token: cookieMarker.refresh_token,
+      refresh_token: next,
       expires_in: 3600,
       user,
     });
+  };
+  const handler = makeSessionHandler(
+    {
+      SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url'),
+      SESSION_SUPABASE_URL: service,
+      SESSION_SUPABASE_PUBLIC_KEY: 'public-key',
+    },
+    authService,
+  );
 
   /** `delay`: how long this tab waits for the answer that carries a session from the cookie. */
   function tab(delay = 0) {
     const network: typeof fetch = async (input, init) => {
       const url = String(input);
-      const id = sessionId(new Headers(init?.headers).get('authorization')?.slice(7));
-      requests++;
-      await wait(1);
-      if (url.endsWith('/user'))
-        return id && alive.has(id) && !acceptsNobody
-          ? Response.json(user)
-          : Response.json({ error_code: 'session_not_found' }, { status: 403 });
-      if (init?.method === 'DELETE') {
-        if (id) alive.delete(id);
-        cookie = null;
-        return Response.json({});
-      }
-      if (url.includes('grant_type=password')) {
-        cookie = 's' + ++count;
-        alive.add(cookie);
-        return reply(cookie);
-      }
-      const held = cookie;
-      await wait(delay);
-      if (!held || !alive.has(held)) return Response.json({}, { status: 401 });
-      cookie = held; // As in a browser: a late answer sets the cookie again.
-      return reply(held);
+      if (!url.startsWith('/api/session')) return authService(input, init);
+      const headers = new Headers(init?.headers);
+      headers.set('Origin', origin);
+      headers.set('Cookie', cookie);
+      const response = await handler(new Request(origin + url, { ...init, headers }));
+      if (url.includes('grant_type=refresh_token')) await wait(delay);
+      // As in a browser: an answer sets the cookie when it arrives, also when it is late.
+      const saved = response.headers.get('set-cookie');
+      if (saved) cookie = saved.includes('Max-Age=0') ? '' : saved.split(';')[0];
+      return response;
     };
     const client = createClient(service, 'public-key', {
       global: { fetch: createSessionFetch(service, network) },
@@ -108,6 +121,15 @@ function browser() {
       listen: (value: boolean) => (listening = value),
       /** What the SDK sends when somebody returns to this tab. */
       focus: async () => synchronize((await client.auth.getSession()).data.session),
+      /** As the SDK does it: the other tabs hear about this tab's session too. */
+      returnTo: async () => {
+        const channelToOthers = new BroadcastChannel(channel);
+        const session = (await client.auth.getSession()).data.session;
+        channelToOthers.postMessage({ event: 'SIGNED_IN', session });
+        await wait(20);
+        channelToOthers.close();
+      },
+      restore: () => client.auth.refreshSession(cookieMarker),
       signIn: async () => {
         await shared.signedOut();
         await client.auth.signInWithPassword({ email, password });
@@ -123,7 +145,6 @@ function browser() {
   return {
     tab,
     alive: () => [...alive],
-    cookie: () => cookie,
     requests: () => requests,
     acceptNobody: () => (acceptsNobody = true),
   };
@@ -172,19 +193,43 @@ test('a tab that missed the new sign-in takes it over when somebody returns to i
 
 test('signing out while the new session is on its way ends that session too', async () => {
   const shared = browser();
-  const [first, second] = [0, 60].map(shared.tab);
+  const [first, second] = [0, 300].map(shared.tab);
   await first.signIn();
-  await settle();
+  await wait(400);
   await first.confirm();
-  await wait(20); // The second tab now waits for the new session.
+  await wait(50); // The second tab now waits for the new session.
   assert.equal(await second.own(), 's1');
   const leaving = second.signOut();
   assert.equal(second.screen(), '', 'the screen signs out at once');
   await leaving;
+  assert.deepEqual(shared.alive(), [], 'before the late answer arrives');
+  await wait(400);
+  assert.ok([first, second].every((each) => each.screen() === ''));
+  const reopened = shared.tab();
+  await reopened.restore();
+  assert.equal(await reopened.own(), null, 'the late answer brought nobody back');
+});
+
+test('signing out in a tab that missed the new sign-in signs every tab out for good', async () => {
+  const shared = browser();
+  const [first, asleep] = [60, 0].map(shared.tab);
+  await first.signIn();
+  await settle();
+  asleep.listen(false);
+  await first.confirm();
+  await settle();
+  // Returning to the tab tells the others about the old session, so they ask for the cookie.
+  // Somebody signs out there before the tab has asked for it too.
+  const returning = asleep.returnTo();
+  await wait(5);
+  await asleep.signOut();
+  await returning;
   await settle();
   assert.deepEqual(shared.alive(), []);
-  assert.equal(shared.cookie(), null);
-  assert.ok([first, second].every((each) => each.screen() === ''));
+  assert.ok([first, asleep].every((each) => each.screen() === ''));
+  const reopened = shared.tab();
+  await reopened.restore();
+  assert.equal(await reopened.own(), null);
 });
 
 test('a new sign-in waits for the sign-out before it', async () => {
@@ -198,8 +243,10 @@ test('a new sign-in waits for the sign-out before it', async () => {
   await second.signIn();
   await settle();
   assert.deepEqual(shared.alive(), ['s3']);
-  assert.equal(shared.cookie(), 's3');
   assert.equal(second.screen(), email);
+  const reopened = shared.tab();
+  await reopened.restore();
+  assert.equal(await reopened.own(), 's3', 'the cookie holds the new sign-in');
 });
 
 test('a service that refuses every session ends on the sign-in page, without a loop', async () => {

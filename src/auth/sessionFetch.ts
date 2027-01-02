@@ -22,6 +22,7 @@ export function createSessionFetch(
         credentials: 'same-origin',
         cache: 'no-store',
         redirect: 'error',
+        keepalive: logout, // Closing the tab straight after signing out must not stop it.
         signal: AbortSignal.timeout(20000),
       });
     }

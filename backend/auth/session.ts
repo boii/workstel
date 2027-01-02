@@ -118,14 +118,26 @@ export function makeSessionHandler(
       }
       if (request.method === 'DELETE') {
         cookie('', 0);
-        // Revoke the corresponding Auth session where a current access token is available.
-        const authorization = request.headers.get('authorization');
-        if (authorization?.startsWith('Bearer ') && authorization.length < 16384) {
+        // Ends the session of the tab and the one in the cookie. They differ after a new sign-in
+        // in another tab, and a late refresh answer could put the cookie's session back.
+        const end = async (authorization: string) => {
           const result = await auth('logout?scope=local', undefined, authorization);
-          if (!result.ok && ![401, 403, 404].includes(result.status))
-            return fail(503, 'session_unavailable');
+          return result.ok || [401, 403, 404].includes(result.status);
+        };
+        const authorization = request.headers.get('authorization');
+        let ended = true;
+        if (authorization?.startsWith('Bearer ') && authorization.length < 16384)
+          ended = await end(authorization);
+        if (refresh) {
+          const result = await auth('token?grant_type=refresh_token', { refresh_token: refresh });
+          // Refused is the normal answer here: the tab's session was the one in the cookie.
+          if (!result.ok) ended = [400, 401, 403].includes(result.status) && ended;
+          else {
+            const { access_token: token } = (await result.json()) as Record<string, unknown>;
+            ended = typeof token === 'string' && (await end('Bearer ' + token)) && ended;
+          }
         }
-        return reply(200, {});
+        return ended ? reply(200, {}) : fail(503, 'session_unavailable');
       }
       if (!request.headers.get('content-type')?.startsWith('application/json'))
         return fail(415, 'invalid_input');

@@ -20,9 +20,11 @@ event is checked by `src/auth/shared-session.ts`, never with the SDK's `getUser(
 signs out every tab when it meets a session that has ended. A tab takes the session from the
 cookie when the event is about another session, or when the service no longer accepts its own.
 The second case also covers a tab that was asleep and missed the event; until somebody returns
-to it, or its token expires, it still holds the ended session. Signing out waits for a session
-that is on its way, because its answer would set the cookie again; a new sign-in waits for the
-sign-out before it.
+to it, or its token expires, it still holds the ended session. Signing out ends the session
+of the tab and the one in the cookie, which can be newer. So an answer that arrives late can
+only bring back the cookie of a session that has ended. A new sign-in waits for the sign-out
+before it. Known remainder: two confirmations at the same moment in two tabs can leave one
+unused session at the sign-in service, without a cookie.
 
 Existing access tokens retain their Auth-issued expiry. Closing a tab does not
 sign out. Staff must explicitly sign out on shared devices.
@@ -38,8 +40,8 @@ All session requests require the exact production Origin. Cross-origin requests,
 unsupported grants, malformed cookies and oversized input fail closed. Only
 `/api/session` invokes the Function; other routes retain static Pages behavior.
 Preview deployment origins cannot use production sessions. Function responses
-are non-cacheable and contain safe errors. Upstream logout is scoped to the
-current session and the cookie is cleared even if upstream revocation fails.
+are non-cacheable and contain safe errors. Upstream logout ends the
+sessions of this browser only, and the cookie is cleared even if upstream revocation fails.
 Local development needs a same-origin HTTPS endpoint with a separately approved
 development origin; production origins must not be loosened for development.
 

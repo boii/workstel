@@ -96,12 +96,11 @@ export function sharedSession(
     }
   }
 
-  /** Waits for a session that is on its way, because its answer would set the cookie again. */
+  /** /api/session also ends the session in the cookie, so this does not wait for a renewal. */
   async function signOut(): Promise<void> {
     const previous = leaving;
     const run = (async () => {
       await previous?.catch(() => undefined);
-      await renewing;
       await client.auth.signOut({ scope: 'local' });
     })();
     leaving = run;
@@ -116,9 +115,10 @@ export function sharedSession(
     verify,
     signOut,
     signingOut: () => leaving !== undefined,
-    /** A new sign-in waits for this, so that an earlier sign-out cannot end it. */
+    /** A new sign-in waits for this, because a late answer would replace its cookie. */
     signedOut: async () => {
       await leaving?.catch(() => undefined);
+      await renewing;
     },
   };
 }
