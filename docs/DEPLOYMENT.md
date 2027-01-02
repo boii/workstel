@@ -742,7 +742,9 @@ Migration `202701020003_daily_checklist.sql` adds the `checklist` module for Hou
 - **Check after the frontend:** a developer gives someone Daily Checklist as Supervisor in Housekeeping. That person adds a list, ticks a task and sees their name with it.
 - **Rollback:** redeploy the earlier frontend (Pages deployment `ce4fbca7`). That alone hides the module, and the tables can stay. To remove them too, run `infra/rollback-daily-checklist.sql`. It stops when there are lists, because their records would be lost. The migration can be applied again afterwards (tested in `supabase/tests/checklist.test.ts`).
 
-## Open problems in Daily Checklist — not released yet
+## Open problems in Daily Checklist — 2 January 2027
+
+Released on 2 January 2027 at 21:19 WIB: commit f33fded, migration applied after a backup, Pages deployment `82a29a26`. The checks after the migration and `scripts/verify-pages-deployment.mjs` passed. Nothing that needs a sign-in was tested on the live server.
 
 Migration `202701020004_checklist_open_problems.sql` adds two columns, a check and an index to `checklist_entries`, replaces `checklist_day_items`, `checklist_get_day` and `checklist_set_item`, and adds `checklist_solve_problem`. It changes no stored record and no access. The frontend also says when signing out did not reach the server, and returns the focus to the control that opened a dialog. The lock file holds newer development tools, so run `npm ci` before the build.
 

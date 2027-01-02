@@ -30,7 +30,7 @@
 
 Open problems:
 
-- [ ] Operator applies `202701020004_checklist_open_problems.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
+- [x] Operator applies `202701020004_checklist_open_problems.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
 - [ ] Signed-in check on the live server: a problem reported today is listed tomorrow, and disappears for a colleague after "Mark as solved".
 
 ## Not implemented
