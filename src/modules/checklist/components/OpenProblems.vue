@@ -78,7 +78,7 @@ const from = (problem: OpenProblem, withDepartment: boolean) =>
           variant="tonal"
           color="primary"
           prepend-icon="mdi-check"
-          :aria-label="messages.solveProblem + ' — ' + problem.text"
+          :aria-label="[messages.solveProblem, problem.text, formatDay(problem.day)].join(' — ')"
           @click="emit('solve', problem)"
           >{{ messages.solveProblem }}</v-btn
         >

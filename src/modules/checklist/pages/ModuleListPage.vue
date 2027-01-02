@@ -241,6 +241,8 @@ async function solve(problem: OpenProblem) {
   try {
     const { version } = await markProblem(problem, true);
     showNotice(messages.value.problemSolved, () => void reopen({ ...problem, version }));
+    // Only the oldest problems are here, so the next one takes the free place.
+    if (problemCount.value > problems.value.length) void load(true);
   } catch (error) {
     if (day.value === today.value) {
       problems.value.splice(at, 0, problem);
@@ -268,6 +270,8 @@ function openProblem(list: DayList, item: DayItem) {
 }
 async function saveProblem(state: ItemState, note: string) {
   const { list, item } = problem.value!;
+  // Saving the same note would say "saved", while a solved problem stays solved.
+  if (state === item.state && note === item.note) return;
   await setItem(list, item, problemDay, state, note);
   showNotice(state === 'issue' ? messages.value.problemSaved : messages.value.problemRemoved);
 }

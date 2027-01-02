@@ -34,7 +34,7 @@ Migration `supabase/migrations/202701020003_daily_checklist.sql` (requires the m
 - `checklist_set_item(hotel, list, day, item, state, note, expectedVersion)`: `done`, `issue` or `open`. Sending what is already recorded changes nothing, so a retry or a second colleague is safe.
 - `checklist_solve_problem(hotel, list, day, item, solved, expectedVersion)`: marks a problem as solved or opens it again, for any day. It needs write access. Repeating it changes nothing; a task that has no problem any more gives `VERSION_CONFLICT`.
 
-Every permitted read, every write and every refusal is audited under `checklist.*` with actor, scope, resource and outcome, without notes. An open page reads once a minute, so a page that stays in view all day adds up to 1440 events (Room Turnaround: 2880). The event of a tick names the task, not its list or day, and a repeated tick is logged again although it changed nothing. Solving and reopening are logged as `checklist.problem.solved` and `checklist.problem.reopened`.
+Every permitted read, every write and every refusal is audited under `checklist.*` with actor, scope, resource and outcome, without notes. An open page reads once a minute, so a page that stays in view all day adds up to 1440 events (Room Turnaround: 2880). The event of a tick, and of solving or reopening a problem, names the task, not its list or day, and a repeated tick is logged again although it changed nothing. Solving and reopening are logged as `checklist.problem.solved` and `checklist.problem.reopened`.
 
 Names, ticks, notes and audit events are kept without a time limit; how long to keep them is not decided yet (SEC-13). A note can be changed on the page only while its day can be filled in; after that, an operator has to do it in the database.
 
