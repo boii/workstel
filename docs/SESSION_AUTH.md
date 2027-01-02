@@ -20,10 +20,14 @@ event is checked by `src/auth/shared-session.ts`, never with the SDK's `getUser(
 signs out every tab when it meets a session that has ended. A tab takes the session from the
 cookie when the event is about another session, or when the service no longer accepts its own.
 The second case also covers a tab that was asleep and missed the event; until somebody returns
-to it, or its token expires, it still holds the ended session. Signing out ends the session
-of the tab and the one in the cookie, which can be newer, and every other tab then ends the
-session it holds. So an answer that arrives late can only bring back the cookie of a session
-that has ended. A new sign-in waits for the sign-out before it.
+to it, or its token expires, it still holds the ended session.
+
+Signing out ends the session of the tab and the one in the cookie, which can be newer. Every
+other tab then ends the session it holds. So an answer that arrives late can only bring back
+the cookie of a session that has ended. A new sign-in waits for the sign-out before it. The
+SDK also reports a sign-out when a tab cannot restore its session, for example after too many
+requests. That must not end the session of the other tabs, so a tab announces a real sign-out
+on a channel of its own.
 
 Known remainders:
 

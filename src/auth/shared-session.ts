@@ -46,7 +46,12 @@ export async function readUser(
 export function sharedSession(
   client: SupabaseClient,
   user: (accessToken: string) => Promise<User | null>,
+  channelName: string,
 ) {
+  /** Tells the other tabs that somebody signs out; the SDK's SIGNED_OUT has other causes too. */
+  const signOuts = new BroadcastChannel(channelName);
+  let leavingElsewhere = 0;
+  signOuts.addEventListener('message', () => (leavingElsewhere = Date.now()));
   let renewing: Promise<void> | undefined;
   let leaving: Promise<void> | undefined;
   /** Sessions taken from the cookie since the service last accepted one; stops a loop. */
@@ -101,6 +106,7 @@ export function sharedSession(
     const previous = leaving;
     const run = (async () => {
       await previous?.catch(() => undefined);
+      signOuts.postMessage(null);
       await client.auth.signOut({ scope: 'local' });
     })();
     leaving = run;
@@ -115,6 +121,17 @@ export function sharedSession(
     verify,
     signOut,
     signingOut: () => leaving !== undefined,
+    /**
+     * For a SIGNED_OUT event: whether somebody signed out in another tab. False when the SDK
+     * sent the event because a tab could not restore its session; that session stays valid.
+     */
+    signedOutElsewhere: () => {
+      // Signing out takes at most 20 seconds. An older message is from a tab that was closed.
+      const left = Date.now() - leavingElsewhere < 30000;
+      leavingElsewhere = 0;
+      return left;
+    },
+    close: () => signOuts.close(),
     /** A new sign-in waits for this, because a late answer would replace its cookie. */
     signedOut: async () => {
       await leaving?.catch(() => undefined);

@@ -18,8 +18,8 @@ const service = 'https://auth.example.com';
 const email = 'staff@example.com';
 const user = { id: 'fictional-id', aud: 'authenticated', email };
 const password = 'fictional-password';
-const opened: { dispose: () => Promise<void> }[] = [];
-after(() => Promise.all(opened.map((auth) => auth.dispose())));
+const opened: (() => unknown)[] = [];
+after(() => Promise.all(opened.map((close) => close())));
 let browsers = 0;
 let tokens = 0;
 
@@ -31,6 +31,7 @@ function browser() {
   let count = 0;
   let requests = 0;
   let acceptsNobody = false;
+  let refusal = 0;
   const authService: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     const id = sessionId(new Headers(init?.headers).get('authorization')?.slice(7));
@@ -44,6 +45,7 @@ function browser() {
       return new Response(null, { status: id && alive.delete(id) ? 204 : 403 });
     const body = JSON.parse(String(init?.body));
     if (body.password) alive.add('s' + ++count);
+    if (refusal && !body.password) return Response.json({}, { status: refusal });
     const next: string = body.password ? 's' + count : body.refresh_token;
     if (!alive.has(next)) return Response.json({}, { status: 400 });
     return Response.json({
@@ -90,10 +92,13 @@ function browser() {
         detectSessionInUrl: false,
       },
     });
-    opened.push(client.auth);
-    const shared = sharedSession(client, (token) =>
-      readUser(service, 'public-key', token, network),
+    opened.push(() => client.auth.dispose());
+    const shared = sharedSession(
+      client,
+      (token) => readUser(service, 'public-key', token, network),
+      channel + '-sign-out',
     );
+    opened.push(shared.close);
     // The same steps as useAuth, without the workspace access.
     let screen = '';
     let generation = 0;
@@ -108,8 +113,10 @@ function browser() {
     client.auth.onAuthStateChange((event, session) => {
       if (!listening || (session && shared.signingOut())) return;
       queueMicrotask(() => {
-        const held = event === 'SIGNED_OUT' ? takeAccessToken(storage, channel) : undefined;
-        if (held) alive.delete(sessionId(held)!);
+        if (event === 'SIGNED_OUT') {
+          const held = takeAccessToken(storage, channel);
+          if (shared.signedOutElsewhere() && held) alive.delete(sessionId(held)!);
+        }
         void synchronize(session);
       });
     });
@@ -153,6 +160,8 @@ function browser() {
     alive: () => [...alive],
     requests: () => requests,
     acceptNobody: () => (acceptsNobody = true),
+    /** The status with which the service refuses to renew a session; 0 renews again. */
+    refuseRenewal: (status: number) => (refusal = status),
   };
 }
 
@@ -254,6 +263,35 @@ test('signing out in one tab while another gets its new session leaves nobody si
   const reopened = shared.tab();
   await reopened.restore();
   assert.equal(await reopened.own(), null);
+});
+
+test('a tab that cannot restore its session does not end the session of the others', async () => {
+  for (const status of [429, 409]) {
+    const shared = browser();
+    const [first, second] = [0, 5].map(shared.tab);
+    await first.signIn();
+    await settle();
+    shared.refuseRenewal(status);
+    await shared.tab().restore();
+    await settle();
+    assert.deepEqual(shared.alive(), ['s1'], `status ${status}`);
+    shared.refuseRenewal(0);
+    const reloaded = shared.tab();
+    await reloaded.restore();
+    await settle();
+    assert.equal(await reloaded.own(), 's1', 'loading the page again signs in');
+    assert.ok([first, second].every((each) => each.screen() === email));
+    // An earlier sign-out does not count for a later refusal either.
+    await second.signOut();
+    await settle();
+    assert.deepEqual(shared.alive(), []);
+    await first.signIn();
+    await settle();
+    shared.refuseRenewal(status);
+    await shared.tab().restore();
+    await settle();
+    assert.deepEqual(shared.alive(), ['s2'], `status ${status} after signing out`);
+  }
 });
 
 test('a new sign-in waits for the sign-out before it', async () => {

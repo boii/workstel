@@ -35,8 +35,10 @@ export function useAuth() {
   let stop: (() => void) | undefined;
   let shared: ReturnType<typeof sharedSession> | undefined;
   const tab = () =>
-    (shared ??= sharedSession(getSupabase(), (token) =>
-      readUser(runtime.supabaseUrl, runtime.anonKey, token),
+    (shared ??= sharedSession(
+      getSupabase(),
+      (token) => readUser(runtime.supabaseUrl, runtime.anonKey, token),
+      'workstel-sign-out',
     ));
   async function synchronize(session: Session | null) {
     const current = ++generation;
@@ -131,16 +133,20 @@ export function useAuth() {
   async function start() {
     if (runtime.demo || !runtime.configured || stop) return;
     const client = getSupabase();
+    tab(); // Listens to the other tabs from now on.
     const { data } = client.auth.onAuthStateChange((event, session) => {
       // Password sign-in synchronizes once below; token refresh still rechecks access.
       if (busy.value && (event === 'SIGNED_IN' || restoring.value)) return;
       // This tab is signing out, which also ends a session that still arrives.
       if (session && tab().signingOut()) return;
       queueMicrotask(() => {
-        // Another tab can send this too. The SDK then still holds a session here, and it can be
-        // newer than the one which that tab has ended, so this tab ends its own.
-        const held = event === 'SIGNED_OUT' ? forgetSession() : undefined;
-        if (held) void endSession(runtime.supabaseUrl, runtime.anonKey, held);
+        // Another tab can send this too; the SDK then still holds a session here. When somebody
+        // signed out there, it can be newer than the one that tab has ended, so end it as well.
+        if (event === 'SIGNED_OUT') {
+          const held = forgetSession();
+          if (tab().signedOutElsewhere() && held)
+            void endSession(runtime.supabaseUrl, runtime.anonKey, held);
+        }
         void synchronize(session);
       });
     });
@@ -244,6 +250,7 @@ export function useAuth() {
   onScopeDispose(() => {
     ++generation;
     stop?.();
+    shared?.close();
   });
   return {
     authenticated,
