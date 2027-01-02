@@ -76,7 +76,7 @@ export function createDemoUsersApi(): UsersApi {
     Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 6).padEnd(4, 'x')).join(
       '-',
     );
-  return {
+  const api: UsersApi = {
     async list() {
       return {
         users: structuredClone(users),
@@ -113,6 +113,21 @@ export function createDemoUsersApi(): UsersApi {
         (g) => !(g.departmentId === departmentId && g.moduleId === moduleId),
       );
       if (level !== 'none') user.moduleGrants.push({ moduleId, departmentId, level });
+    },
+    async setDepartmentAccess(userId, departmentId, input, levels) {
+      const user = find(userId);
+      const before = structuredClone({
+        memberships: user.memberships,
+        moduleGrants: user.moduleGrants,
+      });
+      try {
+        for (const [moduleId, level] of Object.entries(levels))
+          await api.setModuleLevel(userId, departmentId, moduleId, level);
+        await api.setMembership(userId, departmentId, input);
+      } catch (error) {
+        Object.assign(user, before);
+        throw error;
+      }
     },
     async setDeveloper(userId, developer) {
       if (!developer && userId === demoSelf) throw new ModuleRequestError('SELF_LOCKOUT');
@@ -178,5 +193,6 @@ export function createDemoUsersApi(): UsersApi {
       return result;
     },
   };
+  return api;
 }
 export const demoSelfId = demoSelf;

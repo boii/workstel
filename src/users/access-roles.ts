@@ -1,3 +1,4 @@
+import type { MessageKey } from '../i18n';
 import type {
   DepartmentRef,
   Membership,
@@ -13,6 +14,13 @@ import type {
  * screen cannot show a role that the server does not enforce.
  */
 export type AccessRole = ModuleLevel | 'custom';
+export const roleKeys: Record<AccessRole, MessageKey> = {
+  none: 'levelNone',
+  read: 'levelRead',
+  write: 'levelWrite',
+  manage: 'levelManage',
+  custom: 'levelCustom',
+};
 export const vaultId = 'vault';
 type VaultFlags = Pick<Membership, 'canRead' | 'canWrite' | 'canArchive' | 'canAudit'>;
 
@@ -87,33 +95,77 @@ export function shownRole(
   return vault === 'none' || vault === (choice === 'manage' ? 'write' : choice) ? choice : stored;
 }
 
-export interface RoleChange {
-  levels: { moduleId: string; level: ModuleLevel }[];
+/** Whether the user has any module in a department. Without one there is no role to read back. */
+export const hasAnyModule = (user: UserRecord | null, departmentId: string) =>
+  grantsOf(user, departmentId).length > 0 || moduleLevel(user, departmentId, vaultId) !== 'none';
+
+/** One department's access, saved in one call. Modules that do not change are left out. */
+export interface AccessChange {
+  levels: Record<string, ModuleLevel>;
   membership: MembershipInput;
 }
 /**
- * What to save to give one role to every module the user already has in a department. Apply
- * the levels before the membership: a department that was off then opens with the new role,
- * never with the old rights. No module is added, and "none" keeps the rights for later.
+ * What to save to give one role to every module the user already has in a department. No module
+ * is added, and "none" keeps the rights for later.
  */
 export function roleChange(
   user: UserRecord | null,
   departmentId: string,
   role: AccessRole,
-): RoleChange {
+): AccessChange {
   const { canRead, canWrite, canArchive, canAudit } = membershipOf(user, departmentId);
   if (role === 'none' || role === 'custom')
     return {
-      levels: [],
+      levels: {},
       membership: { enabled: role === 'custom', canRead, canWrite, canArchive, canAudit },
     };
   return {
-    levels: grantsOf(user, departmentId)
-      .filter((g) => g.level !== role)
-      .map((g) => ({ moduleId: g.moduleId, level: role })),
+    levels: Object.fromEntries(
+      grantsOf(user, departmentId)
+        .filter((g) => g.level !== role)
+        .map((g) => [g.moduleId, role]),
+    ),
     membership: { enabled: true, ...vaultFlags(canRead ? role : 'none', canAudit) },
   };
 }
+/**
+ * What to save to give these modules with one role. It only adds: a module the user already has
+ * keeps its level, and the Vault activity right stays as it is.
+ */
+export function addModules(
+  user: UserRecord | null,
+  departmentId: string,
+  moduleIds: string[],
+  role: ModuleLevel,
+): AccessChange {
+  const { canRead, canWrite, canArchive, canAudit } = membershipOf(user, departmentId);
+  const added = moduleIds.filter((id) => moduleLevel(user, departmentId, id) === 'none');
+  return {
+    levels: Object.fromEntries(added.filter((id) => id !== vaultId).map((id) => [id, role])),
+    membership: {
+      enabled: true,
+      ...(added.includes(vaultId)
+        ? vaultFlags(role, canAudit)
+        : { canRead, canWrite, canArchive, canAudit }),
+    },
+  };
+}
+
+/** The access chosen while creating an account. Only the fields of the chosen mode count. */
+export interface InitialAccess {
+  mode: 'department' | 'copy';
+  departmentId: string | null;
+  role: ModuleLevel | null;
+  modules: string[];
+  copyFrom: string | null;
+}
+export const emptyInitialAccess = (): InitialAccess => ({
+  mode: 'department',
+  departmentId: null,
+  role: null,
+  modules: [],
+  copyFrom: null,
+});
 
 /** Who can open a module, in one department or anywhere. Turned-off departments do not count. */
 export function hasModule(user: UserRecord, moduleId: string, departmentId?: string) {

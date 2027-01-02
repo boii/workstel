@@ -218,6 +218,12 @@ function validCalls(ids: Ids, today: string): Record<string, unknown[]> {
     vehicle_save_unit: [hotel, department, null, ids.vehicle, 1, 'archive'],
     workstel_admin_list_audit: [10],
     workstel_admin_list_users: [],
+    workstel_admin_set_department_access: [
+      users.deputy,
+      otherDepartment,
+      { enabled: true, canRead: true, canWrite: false, canArchive: false, canAudit: false },
+      { documents: 'read' },
+    ],
     workstel_admin_set_developer: [users.deputy, true],
     workstel_admin_set_membership: [
       users.deputy,
@@ -565,6 +571,7 @@ test('every table and server function follows the access and audit rules', async
         'room_turnaround_rooms_import',
         'workstel_admin_list_audit',
         'workstel_admin_list_users',
+        'workstel_admin_set_department_access',
         'workstel_admin_set_developer',
         'workstel_admin_set_membership',
         'workstel_admin_set_module_level',
@@ -807,6 +814,7 @@ test('every table and server function follows the access and audit rules', async
         'vault_set_department_share',
         'vault_set_share',
         'vault_transfer_owner',
+        'workstel_admin_set_department_access',
         'workstel_admin_set_developer',
         'workstel_admin_set_membership',
         'workstel_admin_set_module_level',

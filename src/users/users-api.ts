@@ -60,6 +60,13 @@ export interface UsersApi {
     moduleId: string,
     level: ModuleLevel,
   ): Promise<void>;
+  /** Saves the membership and the given module levels together: all of it or nothing. */
+  setDepartmentAccess(
+    userId: string,
+    departmentId: string,
+    input: MembershipInput,
+    levels: Record<string, ModuleLevel>,
+  ): Promise<void>;
   setDeveloper(userId: string, developer: boolean): Promise<void>;
   /** The name becomes the new account's profile display name. */
   create(
@@ -218,6 +225,14 @@ export function createLiveUsersApi(rpc = moduleRpc, call = usersFunction): Users
         p_department_id: departmentId,
         p_module_id: moduleId,
         p_level: level,
+      });
+    },
+    async setDepartmentAccess(userId, departmentId, input, levels) {
+      await rpc('workstel_admin_set_department_access', {
+        p_user_id: userId,
+        p_department_id: departmentId,
+        p_input: input,
+        p_levels: levels,
       });
     },
     async setDeveloper(userId, developer) {

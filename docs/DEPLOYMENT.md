@@ -706,3 +706,14 @@ Migration `202701020001_module_departments.sql` adds the column `installed_modul
 - **Order:** the frontend first, then the migration. The newer frontend shows every module until the migration is there. In the other order the older page still offers every module and shows a general error when the server refuses one.
 - **Check after applying it:** the ledger holds `202701020001` once, four modules have a list, both functions kept their owner and execute rights, and the number of rows in `module_access` did not change. Then a developer opens Users and sees only the listed modules in a department.
 - **Rollback:** run `infra/rollback-module-departments.sql`. The newer frontend also works without the migration. The file restores both functions, removes the column and the ledger row, and the migration can be applied again (tested in `supabase/tests/module-departments.test.ts`). `infra/grant-module-access.sql` reads the column, so use its earlier version after a rollback. To roll back the recent sign-in as well, run this rollback first and `infra/rollback-access-recent-sign-in.sql` after it. Apply the two migrations again in number order.
+
+## Role and modules in one save — 2 January 2027
+
+Not released yet.
+
+Migration `202701020002_department_access.sql` adds one function, `workstel_admin_set_department_access`. It changes no table, stored row or existing function. Users then saves the role and the modules of a department in one call.
+
+- **Order:** the migration first, then the frontend. The older frontend does not use the function. In the other order nobody can change a role or give a new account its first access until the migration is there.
+- **Check after applying it:** the ledger holds `202701020002` once, `authenticated` can run the function and `anon` cannot, and the number of rows in `module_access` and `staff_access` did not change. A call without a sign-in is refused.
+- **Check after the frontend:** a developer who has just signed in gives one module in Users and takes it away again.
+- **Rollback:** redeploy the older frontend first (Pages deployment `1457fe0b`), then run `infra/rollback-department-access.sql`. It removes the function and the ledger row and changes no access, so the migration can be applied again (tested in `supabase/tests/department-access.test.ts`). Run it before `infra/rollback-module-departments.sql` and `infra/rollback-access-recent-sign-in.sql` when those are needed too.

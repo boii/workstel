@@ -107,3 +107,16 @@ Every module could be given in every department, so Users listed modules that a 
 - **Nothing is removed or moved.** Access from before the list keeps working and stays visible in Users, where it can be changed or removed. Once removed it cannot be given again, so Users asks before removing it. Copying someone's access leaves it out and names it. The owner decides about such access after the check before the release.
 - **One list for every hotel,** changed with a migration. There is no screen for it, because it changes rarely.
 - **Not built:** modules without departments, sub-departments, extra role levels, and department heads who manage users.
+
+## Fewer steps to give access — 2 January 2027
+
+Rules: SEC-22, SEC-23.
+
+The owner asked for an easier way to set roles that stays simple and lasts. Before this, a developer created an account, opened Manage, chose a role and then ticked each module, and the list showed only how many modules someone had.
+
+- **Select all modules.** One button per department in Manage adds the modules that are missing, with the role the person has there, and never removes one. It includes Password Vault, because pressing it is a deliberate choice, and never Vault activity. It is hidden without a role, for "Custom" rights and while rights are set per module.
+- **First access in Add user.** Optional: either one department with a role, or the same access as a colleague. The department's modules start selected, except Password Vault. The role has no default, so nobody gets rights by accident. More departments follow in Manage.
+- **The account comes first.** When the account is created but giving access fails, the temporary password is still shown, and Manage then opens with a message.
+- **One save per department.** `workstel_admin_set_department_access` saves the role and the modules together, or nothing. Before this, a lost connection could leave half of them behind. It calls the two functions that existed, so their checks and audit events stay the same.
+- **Users** shows each person's departments and roles in the list, at most two and then how many more, with the filtered department first.
+- **Not built:** a role editor, approval steps, changing many people at once, and giving a new module to existing staff automatically.

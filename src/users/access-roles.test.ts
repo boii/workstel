@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  addModules,
+  hasAnyModule,
   hasModule,
   roleChange,
   shownRole,
@@ -74,7 +76,7 @@ test('the Vault activity right does not change the role and is never granted by 
 
 test('a role changes only modules the user has and adds none', () => {
   const change = roleChange(user({ vehicle: 'read', 'bin-card': 'write' }), 'd', 'write');
-  assert.deepEqual(change.levels, [{ moduleId: 'vehicle', level: 'write' }]);
+  assert.deepEqual(change.levels, { vehicle: 'write' });
   assert.deepEqual(change.membership, { enabled: true, ...off });
   // A stray flag without read access is not a Vault user, so a role does not open Vault.
   assert.deepEqual(roleChange(user({}, { canAudit: true }), 'd', 'manage').membership, {
@@ -89,10 +91,7 @@ test('every role reads back as itself after it is applied', () => {
       const before = user({ vehicle: 'read', 'bin-card': 'manage' }, flags);
       const { levels, membership } = roleChange(before, 'd', role);
       const grants = Object.fromEntries(
-        before.moduleGrants.map((g) => [
-          g.moduleId,
-          levels.find((l) => l.moduleId === g.moduleId)?.level ?? g.level,
-        ]),
+        before.moduleGrants.map((g) => [g.moduleId, levels[g.moduleId] ?? g.level]),
       );
       assert.equal(storedRole(user(grants, membership), 'd'), role);
     }
@@ -121,13 +120,51 @@ test('no access and restoring custom rights keep the stored rights', () => {
   const mixed = user({ vehicle: 'read', 'bin-card': 'manage' }, { canRead: true, canWrite: true });
   const stored = { ...off, canRead: true, canWrite: true };
   assert.deepEqual(roleChange(mixed, 'd', 'none'), {
-    levels: [],
+    levels: {},
     membership: { enabled: false, ...stored },
   });
   assert.deepEqual(roleChange(mixed, 'd', 'custom'), {
-    levels: [],
+    levels: {},
     membership: { enabled: true, ...stored },
   });
+});
+
+test('adding modules gives only what is missing and never the Vault activity right', () => {
+  const all = ['vault', 'bin-card', 'vehicle'];
+  for (const role of ['read', 'write', 'manage'] as const) {
+    const edits = role !== 'read';
+    assert.deepEqual(addModules(null, 'd', all, role), {
+      levels: { 'bin-card': role, vehicle: role },
+      membership: {
+        enabled: true,
+        canRead: true,
+        canWrite: edits,
+        canArchive: edits,
+        canAudit: false,
+      },
+    });
+  }
+  // Without Vault in the list, Vault stays closed.
+  assert.deepEqual(addModules(null, 'd', ['vehicle'], 'manage'), {
+    levels: { vehicle: 'manage' },
+    membership: { enabled: true, ...off },
+  });
+  assert.deepEqual(addModules(null, 'd', [], 'write').levels, {});
+  // What the user already has keeps its level, and so does the activity right.
+  const owner = user({ vehicle: 'manage' }, { canRead: true, canAudit: true });
+  assert.deepEqual(addModules(owner, 'd', all, 'write'), {
+    levels: { 'bin-card': 'write' },
+    membership: { enabled: true, ...off, canRead: true, canAudit: true },
+  });
+});
+
+test('a department without any module has no role to show', () => {
+  assert.equal(hasAnyModule(user({}), 'd'), false);
+  assert.equal(hasAnyModule(null, 'd'), false);
+  assert.equal(hasAnyModule(user({ vehicle: 'none' }), 'd'), false);
+  assert.equal(hasAnyModule(user({ vehicle: 'read' }), 'd'), true);
+  assert.equal(hasAnyModule(user({}, { canRead: true }), 'd'), true);
+  assert.equal(hasAnyModule(user({ vehicle: 'read' }), 'other'), false);
 });
 
 test('the module filter counts only active departments with access', () => {

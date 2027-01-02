@@ -5,7 +5,6 @@ import ModulePage from '../shared/ModulePage.vue';
 import ModuleDialog from '../shared/module-dialog.vue';
 import FilterGroup from '../shared/filter-group.vue';
 import ListRow from '../shared/list-row.vue';
-import OptionalFields from '../shared/optional-fields.vue';
 import UndoSnackbar from '../shared/undo-snackbar.vue';
 import '../shared/list-toolbar.css';
 import { modules as registry } from '../modules/registry';
@@ -13,8 +12,18 @@ import { locale, t, translate } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { createDemoUsersApi, demoSelfId } from './demo-users-api';
 import { createLiveUsersApi } from './users-api';
-import type { UserDirectory, UserRecord, UsersApi } from './users-api';
-import { hasModule, usesModule, vaultId } from './access-roles';
+import type { ModuleLevel, UserDirectory, UserRecord, UsersApi } from './users-api';
+import {
+  addModules,
+  emptyInitialAccess,
+  hasAnyModule,
+  hasModule,
+  roleKeys,
+  storedRole,
+  usesModule,
+  vaultId,
+} from './access-roles';
+import InitialAccess from './initial-access.vue';
 import TemporaryPassword from './temporary-password.vue';
 import UserDialog from './user-dialog.vue';
 import { emailPattern, isDisplayName, userErrorKey } from './user-errors';
@@ -126,14 +135,19 @@ function resetFilters() {
   search.value = '';
   resetFilterGroup();
 }
-// The first two department names, then how many more, in the directory's order.
-function departmentSummary(user: UserRecord) {
-  const names = directory.value.departments
+// One line per department with its role, two at most, then how many more. The department of the
+// filter comes first, so the line that explains the match is always visible.
+function accessLines(user: UserRecord) {
+  const lines = directory.value.departments
     .filter((d) => user.memberships.some((m) => m.enabled && m.departmentId === d.id))
-    .map((d) => d.name);
-  if (!names.length) return t('userNoDepartments');
-  const shown = names.slice(0, 2).join(', ');
-  return names.length > 2 ? shown + ' +' + (names.length - 2) : shown;
+    .sort((a, b) => Number(b.id === department.value) - Number(a.id === department.value))
+    .map((d) => {
+      const role = hasAnyModule(user, d.id) ? roleKeys[storedRole(user, d.id)] : 'userNoModules';
+      return d.name + ' · ' + t(role);
+    });
+  if (!lines.length) return [t('userNoDepartments')];
+  const more = lines.length - 2;
+  return more > 0 ? [...lines.slice(0, 2), '+' + more + ' ' + t('userDepartmentsMore')] : lines;
 }
 const formatTime = (value: string) =>
   new Intl.DateTimeFormat(locale.value === 'id' ? 'id-ID' : 'en-GB', {
@@ -170,8 +184,9 @@ const fullName = ref('');
 const nameError = ref('');
 const creating = ref(false);
 const createFailure = ref('');
-const copyFrom = ref<string | null>(null);
-const copyNotice = ref('');
+const access = ref(emptyInitialAccess());
+const roleError = ref('');
+const accessNotice = ref('');
 // Only accounts with at least one department have access worth copying.
 const copySources = computed(() =>
   directory.value.users
@@ -184,38 +199,49 @@ function openCreate() {
   fullName.value = '';
   nameError.value = '';
   createFailure.value = '';
-  copyFrom.value = null;
+  access.value = emptyInitialAccess();
+  roleError.value = '';
   createOpen.value = true;
 }
 // Copies department membership, Vault permissions and module levels — never the developer
-// role or a block. One call per change, so a failure can leave the copy partial. A module that
-// the department does not use (MOD-33) stays behind. Returns what to tell about either, if any.
-async function copyAccess(source: UserRecord, userId: string) {
+// role or a block. Each department is saved as a whole. A module that the department does not
+// use (MOD-33) stays behind and is added to `skipped`.
+async function copyAccess(source: UserRecord, userId: string, skipped: string[]) {
+  for (const membership of source.memberships.filter((m) => m.enabled)) {
+    const { departmentId, enabled, canRead, canWrite, canArchive, canAudit } = membership;
+    const target = directory.value.departments.find((d) => d.id === departmentId);
+    const levels: Record<string, ModuleLevel> = {};
+    for (const grant of source.moduleGrants.filter(
+      (g) => g.departmentId === departmentId && g.level !== 'none',
+    ))
+      if (usesModule(directory.value, grant.moduleId, target?.code ?? ''))
+        levels[grant.moduleId] = grant.level;
+      else skipped.push(moduleTitle(grant.moduleId) + ' (' + (target?.name ?? '') + ')');
+    const input = { enabled, canRead, canWrite, canArchive, canAudit };
+    await api.setDepartmentAccess(userId, departmentId, input, levels);
+  }
+}
+// Gives a new account the access chosen in the form. Returns what was left out, if anything.
+async function giveAccess(userId: string) {
+  const { mode, departmentId, role, modules, copyFrom } = access.value;
   const skipped: string[] = [];
-  let failed = false;
+  let incomplete = false;
   try {
-    for (const membership of source.memberships.filter((m) => m.enabled)) {
-      const { departmentId, enabled, canRead, canWrite, canArchive, canAudit } = membership;
-      await api.setMembership(userId, departmentId, {
-        enabled,
-        canRead,
-        canWrite,
-        canArchive,
-        canAudit,
-      });
-      const target = directory.value.departments.find((d) => d.id === departmentId);
-      for (const grant of source.moduleGrants.filter(
-        (g) => g.departmentId === departmentId && g.level !== 'none',
-      ))
-        if (usesModule(directory.value, grant.moduleId, target?.code ?? ''))
-          await api.setModuleLevel(userId, departmentId, grant.moduleId, grant.level);
-        else skipped.push(moduleTitle(grant.moduleId) + ' (' + (target?.name ?? '') + ')');
+    if (mode === 'copy' && copyFrom) {
+      // Copy from the source's current access, not from when the page last loaded.
+      await load();
+      const source = directory.value.users.find((u) => u.id === copyFrom);
+      if (failure.value || !source) incomplete = true;
+      else await copyAccess(source, userId, skipped);
+    } else if (mode === 'department' && departmentId && role) {
+      const { membership, levels } = addModules(null, departmentId, modules, role);
+      await api.setDepartmentAccess(userId, departmentId, membership, levels);
     }
   } catch {
-    failed = true;
+    incomplete = true;
   }
   return [
-    ...(failed ? [t('userCopyPartial')] : []),
+    ...(incomplete ? [t('userAccessPartial')] : []),
     ...(skipped.length ? [t('userCopySkipped') + ' ' + skipped.join(', ') + '.'] : []),
   ].join(' ');
 }
@@ -226,26 +252,29 @@ async function create() {
   emailError.value =
     !emailPattern.test(value) || value.length > 254 ? t('userErrorInvalidEmail') : '';
   nameError.value = isDisplayName(name) ? '' : t('userErrorName');
-  if (emailError.value || nameError.value) {
-    document.getElementById(emailError.value ? 'user-create-email' : 'user-create-name')?.focus();
+  const { mode, departmentId, role } = access.value;
+  roleError.value = mode === 'department' && departmentId && !role ? t('userErrorRole') : '';
+  if (emailError.value || nameError.value || roleError.value) {
+    const field = emailError.value ? 'email' : nameError.value ? 'name' : 'role';
+    document.getElementById('user-create-' + field)?.focus();
     return;
   }
   creating.value = true;
   createFailure.value = '';
   try {
     const created = await api.create(value, name);
-    // Copy from the source's current access, not from when the page last loaded.
-    if (copyFrom.value) await load();
-    const source = directory.value.users.find((u) => u.id === copyFrom.value);
-    const notCopied = source ? await copyAccess(source, created.userId) : '';
+    // The account exists from here on, so its password is always shown, whatever happens to the
+    // access. What was left out is reported once the password is closed and Manage opens.
+    accessNotice.value = await giveAccess(created.userId);
     createOpen.value = false;
     await load();
-    // The account exists either way; a partial copy is reported, then checked in Manage.
-    // Shown once the password is closed and Manage opens, where the access is checked.
-    copyNotice.value = notCopied;
     showPassword(created.email, created.temporaryPassword);
-    // Open the new account so access can be assigned right away.
-    selectedId.value = created.userId;
+    // Manage opens only when there is still access to give or to check.
+    const account = directory.value.users.find((u) => u.id === created.userId);
+    const ready = account?.memberships.some(
+      (m) => m.enabled && hasAnyModule(account, m.departmentId),
+    );
+    selectedId.value = ready && !accessNotice.value ? null : created.userId;
   } catch (error) {
     const message = userErrorKey(error);
     if (message === 'reauthRequired') reauthOpen.value = true;
@@ -267,8 +296,8 @@ function showPassword(target: string, value: string) {
 function forgetPassword() {
   passwordValue.value = '';
   if (selectedId.value && !accessOpen.value) accessOpen.value = true;
-  if (copyNotice.value) notice.value = copyNotice.value;
-  copyNotice.value = '';
+  if (accessNotice.value) notice.value = accessNotice.value;
+  accessNotice.value = '';
 }
 </script>
 <template>
@@ -362,8 +391,12 @@ function forgetPassword() {
               ? t('userLastSignIn') + ' ' + formatTime(user.lastSignInAt)
               : t('userNeverSignedIn')
           }}
-          · {{ departmentSummary(user) }}
         </small>
+        <small
+          v-for="(line, index) in accessLines(user)"
+          :key="index"
+          >{{ line }}</small
+        >
         <template #status>
           <div class="users-badges">
             <span
@@ -413,7 +446,7 @@ function forgetPassword() {
     v-model="createOpen"
     :title="t('addUser')"
     :busy="creating"
-    :dirty="!!email.trim() || !!fullName.trim() || !!copyFrom"
+    :dirty="!!email.trim() || !!fullName.trim() || !!access.departmentId || !!access.copyFrom"
     :width="dialogWidth.md"
   >
     <v-form
@@ -459,26 +492,14 @@ function forgetPassword() {
         :error-messages="nameError"
         @update:model-value="nameError = ''"
       />
-      <OptionalFields
-        v-if="copySources.length"
-        :label="t('userCopyAccessAdd')"
-        :filled="!!copyFrom"
-        :reset-key="createOpen"
-      >
-        <label
-          for="user-create-copy"
-          class="field-label"
-          >{{ t('userCopyAccess') }}</label
-        ><v-select
-          id="user-create-copy"
-          v-model="copyFrom"
-          :items="copySources"
-          :disabled="creating"
-          clearable
-          :hint="t('userCopyAccessHint')"
-          persistent-hint
-        />
-      </OptionalFields>
+      <InitialAccess
+        v-model="access"
+        :directory="directory"
+        :sources="copySources"
+        :disabled="creating"
+        :role-error="roleError"
+        @update:model-value="roleError = ''"
+      />
     </v-form>
     <template #actions="{ close }">
       <v-btn

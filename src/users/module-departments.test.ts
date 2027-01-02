@@ -72,3 +72,26 @@ test('the demo refuses what the server refuses', async () => {
   await api.setModuleLevel(users[2].id, id('sales'), 'sales-crm', 'write');
   assert.equal(await level('sales', 'sales-crm'), 'write');
 });
+
+test('the demo saves department access as a whole, like the server', async () => {
+  const api = createDemoUsersApi();
+  const { users, departments } = await api.list();
+  const sales = departments.find((d) => d.code === 'sales')!.id;
+  const person = async () => (await api.list()).users[2];
+  const before = await person();
+  const input = {
+    enabled: true,
+    canRead: false,
+    canWrite: false,
+    canArchive: false,
+    canAudit: false,
+  };
+  await assert.rejects(
+    api.setDepartmentAccess(users[2].id, sales, input, { 'sales-crm': 'read', vehicle: 'read' }),
+    (error) => error instanceof ModuleRequestError && error.code === 'MODULE_NOT_IN_DEPARTMENT',
+  );
+  assert.deepEqual(await person(), before);
+  await api.setDepartmentAccess(users[2].id, sales, input, { 'sales-crm': 'read' });
+  assert.equal(moduleLevel(await person(), sales, 'sales-crm'), 'read');
+  assert.equal((await person()).memberships.find((m) => m.departmentId === sales)?.enabled, true);
+});

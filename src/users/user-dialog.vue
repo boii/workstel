@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { dialogWidth } from '../shared/dialog-widths';
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import ModuleDialog from '../shared/module-dialog.vue';
 import { t, translate } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { modules as registry } from '../modules/registry';
 import {
+  addModules,
   departmentModules,
   membershipOf,
   moduleLevel,
   roleChange,
+  roleKeys,
   shownRole,
   storedRole,
   usesModule,
   vaultFlags,
   vaultId,
 } from './access-roles';
-import type { AccessRole } from './access-roles';
+import type { AccessChange, AccessRole } from './access-roles';
 import type {
   DepartmentRef,
   MembershipInput,
@@ -128,13 +130,6 @@ async function transferVault() {
 }
 const isSelf = computed(() => props.user?.id === props.selfId);
 const multiHotel = computed(() => new Set(props.departments.map((d) => d.hotelId)).size > 1);
-const roleKeys: Record<AccessRole, MessageKey> = {
-  none: 'levelNone',
-  read: 'levelRead',
-  write: 'levelWrite',
-  manage: 'levelManage',
-  custom: 'levelCustom',
-};
 const roleItems = (roles: AccessRole[]) =>
   roles.map((role) => ({ value: role, title: t(roleKeys[role]) }));
 const modulesOf = (department: DepartmentRef) => departmentModules(props.user, department, props);
@@ -193,18 +188,13 @@ async function save(key: string, action: () => Promise<void>) {
   }
 }
 const locked = (key: string) => busy.value || pending.value.has(key);
-async function saveRole(departmentId: string, value: AccessRole) {
-  const user = props.user!;
-  const { levels, membership } = roleChange(user, departmentId, value);
-  for (const change of levels)
-    await props.api.setModuleLevel(user.id, departmentId, change.moduleId, change.level);
-  await props.api.setMembership(user.id, departmentId, membership);
-}
+const saveAccess = (departmentId: string, { membership, levels }: AccessChange) =>
+  props.api.setDepartmentAccess(props.user!.id, departmentId, membership, levels);
 function applyRole(departmentId: string, value: AccessRole) {
   const single = value !== 'none' && value !== 'custom';
   if (single) toggleDetail(departmentId, false);
   void save(departmentId, async () => {
-    await saveRole(departmentId, value);
+    await saveAccess(departmentId, roleChange(props.user, departmentId, value));
     if (single) chosen.value = { ...chosen.value, [departmentId]: value };
   });
 }
@@ -270,6 +260,24 @@ function setModule(department: DepartmentRef, moduleId: string, selected: boolea
     chosen.value = { ...chosen.value, [department.id]: current };
     saveLevel(department.id, moduleId, value);
   });
+}
+const allSelected = (department: DepartmentRef) =>
+  modulesOf(department).every((id) => level(department.id, id) !== 'none');
+// Adds what is missing with the department's role and removes nothing. The button goes away once
+// every module is selected, so the focus moves to the text that takes its place.
+async function selectAll(department: DepartmentRef) {
+  const current = role(department.id);
+  if (current === 'custom' || current === 'none') return;
+  chosen.value = { ...chosen.value, [department.id]: current };
+  await save(department.id, () =>
+    saveAccess(
+      department.id,
+      addModules(props.user, department.id, modulesOf(department), current),
+    ),
+  );
+  await nextTick();
+  if (document.activeElement === document.body || !document.activeElement)
+    document.getElementById('dept-all-' + department.id)?.focus();
 }
 function setLevel(department: DepartmentRef, moduleId: string, value: AccessRole) {
   if (value === 'custom') return;
@@ -446,6 +454,25 @@ const confirmSubject = computed(
                 />
               </template>
               <template v-else>
+                <p
+                  v-if="allSelected(department)"
+                  :id="'dept-all-' + department.id"
+                  tabindex="-1"
+                  class="user-note user-select-all"
+                >
+                  {{ t('userModulesAll') }}
+                </p>
+                <v-btn
+                  v-else
+                  variant="text"
+                  color="primary"
+                  class="user-select-all"
+                  prepend-icon="mdi-check-all"
+                  :disabled="locked(department.id)"
+                  :aria-label="t('userSelectAllModules') + ' — ' + department.name"
+                  @click="selectAll(department)"
+                  >{{ t('userSelectAllModules') }}</v-btn
+                >
                 <div class="user-modules">
                   <v-checkbox
                     v-for="moduleId in modulesOf(department)"
@@ -741,9 +768,19 @@ const confirmSubject = computed(
 .user-role-hint {
   margin: 0 0 var(--workstel-space-2);
 }
-.user-detail-toggle {
+.user-detail-toggle,
+.user-select-all.v-btn {
   justify-self: start;
   padding-inline: var(--workstel-space-1) !important;
+}
+/* The text is as high as the button it replaces, so the modules below stay in place. */
+.user-select-all {
+  min-height: var(--workstel-control-md);
+}
+.user-note.user-select-all {
+  display: flex;
+  align-items: center;
+  padding-inline: var(--workstel-space-1);
 }
 .user-departments :deep(.v-checkbox .v-label) {
   font-size: var(--workstel-font-sm);
@@ -803,6 +840,7 @@ const confirmSubject = computed(
   .user-department-role {
     flex: 1 0 164px;
   }
+  .user-select-all,
   .user-actions .v-btn,
   .user-vault-transfer .v-btn {
     min-height: var(--workstel-touch-target);
