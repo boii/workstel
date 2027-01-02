@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   addModules,
+  chooseDepartment,
   hasAnyModule,
   hasModule,
   roleChange,
@@ -156,6 +157,15 @@ test('adding modules gives only what is missing and never the Vault activity rig
     levels: { 'bin-card': 'write' },
     membership: { enabled: true, ...off, canRead: true, canAudit: true },
   });
+});
+
+test('a new account starts without Vault selected and without a role', () => {
+  assert.deepEqual(chooseDepartment('d', ['vault', 'bin-card', 'vehicle']), {
+    departmentId: 'd',
+    role: null,
+    modules: ['bin-card', 'vehicle'],
+  });
+  assert.deepEqual(chooseDepartment(null, []), { departmentId: null, role: null, modules: [] });
 });
 
 test('a department without any module has no role to show', () => {

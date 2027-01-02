@@ -10,6 +10,8 @@ const keys: Record<string, MessageKey> = {
   WEAK_PASSWORD: 'passwordWeak',
   MODULE_NOT_IN_DEPARTMENT: 'userErrorModuleDepartment',
   REAUTH_REQUIRED: 'reauthRequired',
+  // Found in the browser, just before saving.
+  ACCESS_CHANGED: 'userErrorChanged',
 };
 /** Safe, localized message key for a user-administration failure. */
 export function userErrorKey(error: unknown): MessageKey {

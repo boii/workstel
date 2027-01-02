@@ -166,6 +166,16 @@ export const emptyInitialAccess = (): InitialAccess => ({
   modules: [],
   copyFrom: null,
 });
+/**
+ * Choosing a department for a new account. Every module it uses starts selected, except Password
+ * Vault: that is always the developer's own choice (SEC-22). The role is asked again, so the role
+ * of one department never carries over to another.
+ */
+export const chooseDepartment = (departmentId: string | null, moduleIds: string[]) => ({
+  departmentId,
+  role: null,
+  modules: moduleIds.filter((id) => id !== vaultId),
+});
 
 /** Who can open a module, in one department or anywhere. Turned-off departments do not count. */
 export function hasModule(user: UserRecord, moduleId: string, departmentId?: string) {

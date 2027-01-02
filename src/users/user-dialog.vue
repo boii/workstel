@@ -29,6 +29,7 @@ import type {
   VaultTransferResult,
 } from './users-api';
 import { userErrorKey } from './user-errors';
+import { ModuleRequestError } from '../core/module-rpc';
 
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{
@@ -188,13 +189,25 @@ async function save(key: string, action: () => Promise<void>) {
   }
 }
 const locked = (key: string) => busy.value || pending.value.has(key);
-const saveAccess = (departmentId: string, { membership, levels }: AccessChange) =>
-  props.api.setDepartmentAccess(props.user!.id, departmentId, membership, levels);
+// A department is saved as a whole, so the change starts from the rights as they are now. Otherwise
+// an older page would quietly give back what another developer has just taken away.
+async function saveAccess(departmentId: string, change: (user: UserRecord) => AccessChange) {
+  const shown = props.user!;
+  const user = (await props.api.list()).users.find((u) => u.id === shown.id);
+  if (
+    !user ||
+    membershipOf(user, departmentId).enabled !== membershipOf(shown, departmentId).enabled ||
+    storedRole(user, departmentId) !== storedRole(shown, departmentId)
+  )
+    throw new ModuleRequestError('ACCESS_CHANGED');
+  const { membership, levels } = change(user);
+  await props.api.setDepartmentAccess(shown.id, departmentId, membership, levels);
+}
 function applyRole(departmentId: string, value: AccessRole) {
   const single = value !== 'none' && value !== 'custom';
   if (single) toggleDetail(departmentId, false);
   void save(departmentId, async () => {
-    await saveAccess(departmentId, roleChange(props.user, departmentId, value));
+    await saveAccess(departmentId, (user) => roleChange(user, departmentId, value));
     if (single) chosen.value = { ...chosen.value, [departmentId]: value };
   });
 }
@@ -269,11 +282,9 @@ async function selectAll(department: DepartmentRef) {
   const current = role(department.id);
   if (current === 'custom' || current === 'none') return;
   chosen.value = { ...chosen.value, [department.id]: current };
+  const moduleIds = modulesOf(department);
   await save(department.id, () =>
-    saveAccess(
-      department.id,
-      addModules(props.user, department.id, modulesOf(department), current),
-    ),
+    saveAccess(department.id, (user) => addModules(user, department.id, moduleIds, current)),
   );
   await nextTick();
   if (document.activeElement === document.body || !document.activeElement)

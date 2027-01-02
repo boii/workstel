@@ -3,7 +3,7 @@
 import { computed } from 'vue';
 import { t, translate } from '../i18n';
 import { modules as registry } from '../modules/registry';
-import { departmentModules, roleKeys, vaultId } from './access-roles';
+import { chooseDepartment, departmentModules, roleKeys } from './access-roles';
 import type { InitialAccess } from './access-roles';
 import type { DepartmentRef, ModuleLevel, UserDirectory } from './users-api';
 
@@ -14,6 +14,7 @@ const props = defineProps<{
   sources: { value: string; title: string }[];
   disabled: boolean;
   roleError: string;
+  modulesError: string;
 }>();
 const modes: { value: InitialAccess['mode']; key: 'userAccessDepartment' | 'userAccessCopy' }[] = [
   { value: 'department', key: 'userAccessDepartment' },
@@ -34,11 +35,6 @@ const moduleTitle = (id: string) => translate(registry.find((m) => m.id === id)?
 const update = (change: Partial<InitialAccess>) => {
   access.value = { ...access.value, ...change };
 };
-// Everything the department uses starts selected, except Password Vault: that is always the
-// developer's own choice (SEC-22).
-function setDepartment(departmentId: string | null) {
-  update({ departmentId, modules: modulesOf(departmentId).filter((id) => id !== vaultId) });
-}
 function setModule(moduleId: string, selected: boolean) {
   update({
     modules: departmentModuleIds.value.filter((id) =>
@@ -107,7 +103,7 @@ function setModule(moduleId: string, selected: boolean) {
         clearable
         :hint="t('userInitialAccessHint')"
         persistent-hint
-        @update:model-value="setDepartment"
+        @update:model-value="(id) => update(chooseDepartment(id, modulesOf(id)))"
       />
       <template v-if="access.departmentId">
         <label
@@ -137,7 +133,8 @@ function setModule(moduleId: string, selected: boolean) {
         >
         <div class="initial-access-modules">
           <v-checkbox
-            v-for="moduleId in departmentModuleIds"
+            v-for="(moduleId, index) in departmentModuleIds"
+            :id="'user-create-module-' + index"
             :key="moduleId"
             :model-value="access.modules.includes(moduleId)"
             :label="moduleTitle(moduleId)"
@@ -151,8 +148,10 @@ function setModule(moduleId: string, selected: boolean) {
         <p
           v-if="!access.modules.length"
           class="initial-access-note"
+          :class="{ 'initial-access-note--error': modulesError }"
+          :role="modulesError ? 'alert' : undefined"
         >
-          {{ t('userModulesNone') }}
+          {{ modulesError || t('userModulesNone') }}
         </p>
       </div>
     </template>
@@ -170,6 +169,9 @@ function setModule(moduleId: string, selected: boolean) {
 .initial-access-note {
   font-size: var(--workstel-font-xs);
   color: var(--workstel-text-secondary);
+}
+.initial-access-note--error {
+  color: var(--workstel-danger-text);
 }
 @media (max-width: 680px) {
   .initial-access-modules {

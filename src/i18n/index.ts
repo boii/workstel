@@ -240,7 +240,7 @@ export const english = {
   userAccessCopy: 'Copy from a user',
   userCopyAccess: 'Same access as',
   userCopyAccessHint:
-    'Optional. Copies the role, modules and Vault rights of every department. The developer role is never copied.',
+    'Optional. Copies the role, modules and Vault rights (including Vault activity) of every department. The developer role is never copied.',
   userAccessPartial: 'The account was created, but not all access was saved. Check it in Manage.',
   userCopySkipped: 'Not copied, because the department does not use it:',
   userDeveloper: 'Developer',
@@ -300,6 +300,7 @@ export const english = {
   userErrorInvalidEmail: 'Enter a valid email address.',
   userErrorDenied: 'Only developers can manage users.',
   userErrorModuleDepartment: 'This department does not use this module.',
+  userErrorChanged: 'Someone else has just changed this access. Check it, then try again.',
   userErrorFailed: 'The change could not be saved. Try again.',
   userLoadFailed: 'Users could not be loaded.',
   userConfirmBlockTitle: 'Block this user?',
@@ -582,7 +583,7 @@ export const indonesian: Record<MessageKey, string> = {
   userAccessCopy: 'Salin dari pengguna',
   userCopyAccess: 'Akses sama seperti',
   userCopyAccessHint:
-    'Opsional. Menyalin peran, modul, dan hak Vault di setiap departemen. Peran developer tidak pernah disalin.',
+    'Opsional. Menyalin peran, modul, dan hak Vault (termasuk Aktivitas Vault) di setiap departemen. Peran developer tidak pernah disalin.',
   userAccessPartial: 'Akun sudah dibuat, tapi tidak semua akses tersimpan. Periksa di Kelola.',
   userCopySkipped: 'Tidak disalin karena tidak dipakai departemennya:',
   userDeveloper: 'Developer',
@@ -643,6 +644,7 @@ export const indonesian: Record<MessageKey, string> = {
   userErrorInvalidEmail: 'Isi alamat email yang valid.',
   userErrorDenied: 'Hanya developer yang bisa mengelola pengguna.',
   userErrorModuleDepartment: 'Departemen ini tidak memakai modul tersebut.',
+  userErrorChanged: 'Akses ini baru saja diubah orang lain. Periksa, lalu coba lagi.',
   userErrorFailed: 'Perubahan gagal disimpan. Coba lagi.',
   userLoadFailed: 'Daftar pengguna tidak bisa dimuat.',
   userConfirmBlockTitle: 'Blokir pengguna ini?',

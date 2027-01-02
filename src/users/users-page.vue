@@ -186,6 +186,7 @@ const creating = ref(false);
 const createFailure = ref('');
 const access = ref(emptyInitialAccess());
 const roleError = ref('');
+const modulesError = ref('');
 const accessNotice = ref('');
 // Only accounts with at least one department have access worth copying.
 const copySources = computed(() =>
@@ -201,6 +202,7 @@ function openCreate() {
   createFailure.value = '';
   access.value = emptyInitialAccess();
   roleError.value = '';
+  modulesError.value = '';
   createOpen.value = true;
 }
 // Copies department membership, Vault permissions and module levels — never the developer
@@ -252,11 +254,18 @@ async function create() {
   emailError.value =
     !emailPattern.test(value) || value.length > 254 ? t('userErrorInvalidEmail') : '';
   nameError.value = isDisplayName(name) ? '' : t('userErrorName');
-  const { mode, departmentId, role } = access.value;
-  roleError.value = mode === 'department' && departmentId && !role ? t('userErrorRole') : '';
-  if (emailError.value || nameError.value || roleError.value) {
-    const field = emailError.value ? 'email' : nameError.value ? 'name' : 'role';
-    document.getElementById('user-create-' + field)?.focus();
+  const { mode, departmentId, role, modules } = access.value;
+  const gives = mode === 'department' && !!departmentId;
+  roleError.value = gives && !role ? t('userErrorRole') : '';
+  modulesError.value = gives && role && !modules.length ? t('userModulesNone') : '';
+  const invalid = Object.entries({
+    email: emailError.value,
+    name: nameError.value,
+    role: roleError.value,
+    'module-0': modulesError.value,
+  }).find(([, message]) => message)?.[0];
+  if (invalid) {
+    document.getElementById('user-create-' + invalid)?.focus();
     return;
   }
   creating.value = true;
@@ -498,7 +507,8 @@ function forgetPassword() {
         :sources="copySources"
         :disabled="creating"
         :role-error="roleError"
-        @update:model-value="roleError = ''"
+        :modules-error="modulesError"
+        @update:model-value="roleError = modulesError = ''"
       />
     </v-form>
     <template #actions="{ close }">
