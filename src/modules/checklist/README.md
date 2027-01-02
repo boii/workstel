@@ -1,0 +1,54 @@
+# Daily Checklist
+
+A department works through its lists every day. A Supervisor writes a list once, one task per line; from then on it is there every day, and the department ticks it off together. Housekeeping starts. The reasons are in [docs/decisions/approved.md](../../../docs/decisions/approved.md), "Daily Checklist".
+
+## Capabilities
+
+| Permission         | Server flag  | Allows                                                            |
+| ------------------ | ------------ | ----------------------------------------------------------------- |
+| `checklist:read`   | `can_read`   | Viewer: see the lists and earlier days                            |
+| `checklist:write`  | `can_write`  | Staff: tick and untick tasks, report a problem                    |
+| `checklist:manage` | `can_manage` | Supervisor: add, edit, archive and restore lists, next to reading |
+
+Grants live in `workstel_private.module_access` with `module_id = 'checklist'` and apply only while the matching `staff_access` membership is enabled. Users gives Supervisors all three.
+
+## Rules
+
+- A task is open, done or has a problem. A note with a problem is optional.
+- Nothing has to be finished, and tasks can be done in any order. A tick can be taken back; a task with a note then shows its problem again.
+- Today and yesterday can be filled in, by the hotel day (Asia/Jakarta). Older days are a record.
+- A day gets its own copy of the list with the first tick. A later change of the list never changes an earlier day. Until that first tick, yesterday shows the list as it is now.
+- Editing a list changes today at once. A task that is no longer in the list but was already filled in today stays visible for the day. A reworded task is a new task, because nobody has done the new wording yet.
+- An earlier day also shows lists that existed then and were not filled in. After archiving a list, only the days that were filled in remain.
+- A list stays in its department.
+- A shift is a list of its own, with the shift in its name.
+
+## Server contract
+
+Migration `supabase/migrations/202701020003_daily_checklist.sql` (requires the module access, staff names and module departments migrations). Rollback: `infra/rollback-daily-checklist.sql`.
+
+- `checklist_get_day(hotel, department?, day?, includeArchived)`: the lists of one day with their tasks. `meta` holds `today`, `day` and the number of archived lists. This is a fixed set without paging: at most 200 lists, active ones first.
+- `checklist_save_list(hotel, department, input, list?, expectedVersion?, action)`: `save`, `archive` or `restore`, with optimistic versioning. At most 100 tasks of 200 characters per list and 50 active lists per department.
+- `checklist_set_item(hotel, list, day, item, state, note, expectedVersion)`: `done`, `issue` or `open`. Sending what is already recorded changes nothing, so a retry or a second colleague is safe.
+
+Every permitted read, every write and every refusal is audited under `checklist.*` with actor, scope, resource and outcome, without notes. Error codes: `ACCESS_DENIED`, `INVALID_INPUT`, `VERSION_CONFLICT`, `LIST_LIMIT`, `DAY_CLOSED`, `LIST_ARCHIVED`.
+
+The name next to a tick comes from the platform profile under an approved contract; see [docs/decisions/contracts.md](../../../docs/decisions/contracts.md).
+
+## Frontend
+
+`pages/ModuleListPage.vue` uses `live-api.ts` in production and `demo-api.ts` (in memory) in demo mode. Lists open in place; a single list is open from the start. A tick shows at once and goes back when saving fails. The page reloads quietly every minute and when it comes back into view, but not while a dialog is open.
+
+## Growing later
+
+- **Another department:** add its code to `installed_modules.department_codes` for `checklist` in a new migration, and to the demo directory in `src/users/demo-users-api.ts`.
+- **Stricter rules,** such as a required note: one check in `checklist_set_item` and one in `validation.ts`. Stored days stay valid.
+- **More per tick,** such as a photo: a column on `checklist_entries`.
+
+## Not implemented
+
+- Photos, notifications and reminders.
+- Tasks for one person, approval by a Supervisor, and a history of who changed a tick before (the audit log has the events).
+- Weekly or monthly lists, charts and export.
+- Links to other modules, such as a problem that becomes an AC Care complaint.
+- Offline use.

@@ -29,6 +29,7 @@ Built with Vue 3, TypeScript, Vite and Vuetify. The frontend runs on Cloudflare 
 | Room Turnaround   | Per-room cleaning timer, attendants and daily summary     | Available |
 | Casual Attendance | Daily attendance of casual staff, with self check-in      | Available |
 | AC Care           | AC register, service schedule, task claims and readings   | Available |
+| Daily Checklist   | Daily task lists that a department fills in together      | Available |
 | Password Vault    | Private-by-default work accounts with explicit sharing    | Preview   |
 
 **Available** modules use module-specific server grants. A module opens for a staff member only after its migration is installed on the hotel server and a developer grants access on the Users page. Developers can switch a module off from **Settings → Modules**; the data and grants are kept.

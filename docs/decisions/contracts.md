@@ -28,3 +28,12 @@ The only approved access to another module's data or to profile fields (MOD-11, 
 - **Allowed:** `workstel_admin_list_audit` adds `actor_name` and `target_name` through `workstel_private.staff_display_name(user)`, and `actor_email` and `target_email` (migration `202701010001_platform_audit_people`).
 - **Data:** the display name, or the part of the email before @ when none is set, and the email; never the job title, extension or locale.
 - **Permission:** platform developers, who already read every user's email in Users.
+
+## Profile display names in Daily Checklist — 2 January 2027
+
+- **Source:** the platform profile (`workstel_private.user_profiles`).
+- **Consumer:** Daily Checklist.
+- **Purpose:** show who ticked a task or reported a problem, so colleagues know whom to ask.
+- **Allowed:** `checklist_get_day` and `checklist_set_item` add `by_name` through `workstel_private.staff_display_name(user)` (migration `202701020003_daily_checklist`).
+- **Data:** the display name only, or the part of the email before @ when none is set; never the job title, extension, locale or user ID.
+- **Permission:** the Daily Checklist read grant for the list's hotel and department.

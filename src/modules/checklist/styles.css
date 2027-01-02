@@ -1,0 +1,189 @@
+.checklist-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--workstel-space-1);
+}
+.checklist-date {
+  flex: 0 1 180px;
+}
+.checklist-day-text {
+  flex: 1 1 260px;
+  padding-inline-start: var(--workstel-space-2);
+  font-size: var(--workstel-font-sm);
+  line-height: var(--workstel-leading-normal);
+}
+.checklist-day-text strong {
+  font-weight: var(--workstel-weight-semibold);
+}
+.checklist-day-text span {
+  color: var(--workstel-text-secondary);
+}
+.checklist-card + .checklist-card {
+  border-top: 1px solid var(--workstel-border);
+}
+.checklist-card--archived {
+  background: var(--workstel-surface-muted);
+}
+.checklist-head {
+  display: flex;
+  align-items: center;
+  padding-inline-end: var(--workstel-space-2);
+}
+.checklist-summary {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--workstel-space-3);
+  min-width: 0;
+  min-height: var(--workstel-row-lg);
+  padding: var(--workstel-space-2_5) var(--workstel-space-2) var(--workstel-space-2_5)
+    var(--workstel-space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+}
+button.checklist-summary:focus-visible {
+  outline-offset: -2px;
+}
+.checklist-chevron {
+  flex-shrink: 0;
+  color: var(--workstel-primary-text);
+  transition: transform 0.15s;
+}
+.checklist-chevron--open {
+  transform: rotate(90deg);
+}
+.checklist-title,
+.checklist-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--workstel-space-0_5);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.checklist-title strong {
+  font-size: var(--workstel-font-md);
+  font-weight: var(--workstel-weight-semibold);
+}
+.checklist-title small,
+.checklist-text small {
+  font-size: var(--workstel-font-xs);
+  color: var(--workstel-text-secondary);
+}
+.checklist-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--workstel-space-1);
+}
+.checklist-chip--issue {
+  background: var(--workstel-warning-bg);
+  color: var(--workstel-warning-text);
+}
+.checklist-chip--complete {
+  background: var(--workstel-success-bg);
+  color: var(--workstel-success-text);
+}
+.checklist-progress {
+  height: 3px;
+  background: var(--workstel-surface-subtle);
+}
+.checklist-progress span {
+  display: block;
+  height: 100%;
+  background: rgb(var(--v-theme-primary));
+  transition: width 0.15s;
+}
+.checklist-items {
+  list-style: none;
+  margin: 0;
+  padding: var(--workstel-space-1) 0;
+}
+.checklist-item {
+  display: flex;
+  align-items: flex-start;
+  padding-inline: var(--workstel-space-2);
+}
+.checklist-item + .checklist-item {
+  border-top: 1px solid var(--workstel-border);
+}
+.checklist-line {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  min-width: 0;
+}
+label.checklist-line {
+  cursor: pointer;
+}
+.checklist-box,
+.checklist-state {
+  flex: 0 0 var(--workstel-touch-target);
+}
+.checklist-box {
+  height: var(--workstel-touch-target);
+}
+/* An icon sets its own height, so the margin puts it in line with the first line of text. */
+.checklist-state {
+  margin-block: calc((var(--workstel-touch-target) - var(--workstel-icon-lg)) / 2);
+}
+.checklist-state--done {
+  color: var(--workstel-success-text);
+}
+.checklist-state--issue {
+  color: var(--workstel-warning-text);
+}
+.checklist-state--open {
+  color: var(--workstel-text-secondary);
+}
+.checklist-text {
+  padding-block: var(--workstel-space-2_5);
+}
+.checklist-task {
+  font-size: var(--workstel-font-md);
+  line-height: var(--workstel-leading-normal);
+}
+.checklist-note {
+  font-size: var(--workstel-font-sm);
+  line-height: var(--workstel-leading-normal);
+  white-space: pre-line;
+}
+.checklist-report {
+  margin-block: var(--workstel-space-0_5);
+  color: var(--workstel-text-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .checklist-chevron,
+  .checklist-progress span {
+    transition: none;
+  }
+}
+@container (max-width: 720px) {
+  .checklist-summary {
+    flex-wrap: wrap;
+    gap: var(--workstel-space-1) var(--workstel-space-2);
+    padding-inline-start: var(--workstel-space-3);
+  }
+  /* The chips share the lines under the name, in line with it. */
+  .checklist-chips {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    padding-inline-start: calc(var(--workstel-icon-lg) + var(--workstel-space-2));
+  }
+  .checklist-chips:not(:has(> *)) {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .checklist-date {
+    flex: 1 1 150px;
+  }
+  .checklist-day-text {
+    flex: 1 1 calc(100% - 100px);
+    padding-inline-start: var(--workstel-space-1);
+  }
+}

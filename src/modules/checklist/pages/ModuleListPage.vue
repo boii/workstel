@@ -1,0 +1,421 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import ActionMenu from '../../../shared/action-menu.vue';
+import ModulePage from '../../../shared/ModulePage.vue';
+import UndoSnackbar from '../../../shared/undo-snackbar.vue';
+import { useOptimisticArchive, useUndoNotice } from '../../../core/use-optimistic-archive';
+import { ModuleRequestError } from '../../../core/module-rpc';
+import { runtime } from '../../../config/runtime';
+import type { ModuleAssignment } from '../../../core/module-access';
+import ChecklistCard from '../components/ChecklistCard.vue';
+import ListForm from '../components/ListForm.vue';
+import ProblemForm from '../components/ProblemForm.vue';
+import { errorMessage, formatDay, useChecklistMessages } from '../composables/useChecklistMessages';
+import { createDemoChecklistApi, demoDepartments, demoHotelId } from '../demo-api';
+import { createLiveChecklistApi } from '../live-api';
+import manifest from '../manifest';
+import type { DayItem, DayList, ItemState, ListInput } from '../types';
+import { addDays, canFillIn, hotelToday, toggled } from '../validation';
+import '../styles.css';
+
+const props = withDefaults(defineProps<{ access?: ModuleAssignment[] }>(), { access: () => [] });
+const emit = defineEmits<{ back: [] }>();
+const messages = useChecklistMessages();
+const api = runtime.demo ? createDemoChecklistApi() : createLiveChecklistApi();
+
+// Demo mode grants every capability on sample departments; production uses server grants.
+const scope = computed<ModuleAssignment[]>(() =>
+  runtime.demo
+    ? demoDepartments.map((d) => ({
+        moduleId: 'checklist',
+        hotelId: demoHotelId,
+        hotelName: '',
+        departmentId: d.id,
+        departmentCode: d.id,
+        departmentName: d.name,
+        canRead: true,
+        canWrite: true,
+        canManage: true,
+      }))
+    : props.access.filter((row) => row.moduleId === 'checklist' && row.canRead),
+);
+const hotelId = computed(() => scope.value[0]?.hotelId ?? '');
+const hotelScope = computed(() => scope.value.filter((row) => row.hotelId === hotelId.value));
+const can = (departmentId: string, flag: 'canWrite' | 'canManage') =>
+  hotelScope.value.some((row) => row.departmentId === departmentId && row[flag]);
+const manageableDepartments = computed(() =>
+  hotelScope.value
+    .filter((row) => row.canManage)
+    .map((row) => ({ id: row.departmentId, name: row.departmentName })),
+);
+
+const lists = ref<DayList[]>([]);
+const today = ref(hotelToday());
+/** The day that `lists` belongs to. */
+const day = ref('');
+/** The chosen day; null follows today, also past midnight. */
+const chosenDay = ref<string | null>(null);
+const shownDay = computed(() => chosenDay.value ?? today.value);
+const isToday = computed(() => shownDay.value === today.value);
+const archivedCount = ref(0);
+const showArchived = ref(false);
+const loading = ref(true);
+const failure = ref('');
+const { notice, undoAction, show: showNotice } = useUndoNotice();
+let controller: AbortController | null = null;
+// Counts the starts and ends of saves. A quiet reload that overlapped one may hold old data.
+let saves = 0;
+
+const formOpen = ref(false);
+const editing = ref<DayList | null>(null);
+const problemOpen = ref(false);
+const problem = ref<{ list: DayList; item: DayItem } | null>(null);
+/** Selector of the control that opened the dialog, which gets the focus back. */
+let opener = '';
+
+/** A quiet reload leaves the page as it is until the answer arrives, and ignores a failure. */
+async function load(quiet = false) {
+  if (!hotelId.value || (quiet && loading.value)) return;
+  controller?.abort();
+  controller = new AbortController();
+  const signal = controller.signal;
+  const savesBefore = saves;
+  if (!quiet) {
+    loading.value = true;
+    failure.value = '';
+  }
+  try {
+    const result = await api.getDay(
+      { hotelId: hotelId.value, day: chosenDay.value, includeArchived: showArchived.value },
+      signal,
+    );
+    if (signal.aborted) return;
+    if (quiet && saves !== savesBefore) {
+      if (!saving.value.size) void load(true);
+      return;
+    }
+    if (day.value && !chosenDay.value && result.today !== today.value)
+      showNotice(messages.value.newDay);
+    lists.value = result.lists;
+    today.value = result.today;
+    day.value = result.day;
+    archivedCount.value = result.archivedCount;
+    failure.value = '';
+  } catch (error) {
+    const denied = error instanceof ModuleRequestError && error.code === 'ACCESS_DENIED';
+    if (!signal.aborted && (!quiet || denied)) failure.value = errorMessage(messages.value, error);
+  } finally {
+    if (!signal.aborted) loading.value = false;
+  }
+}
+watch([hotelId, chosenDay, showArchived], () => void load(), { immediate: true });
+
+// Colleagues fill in the same lists, so the page keeps up with them while it is in view.
+function refresh() {
+  if (document.visibilityState === 'visible' && !formOpen.value && !problemOpen.value)
+    void load(true);
+}
+let poll: number | undefined;
+onMounted(() => {
+  poll = window.setInterval(refresh, 60_000);
+  document.addEventListener('visibilitychange', refresh);
+});
+onBeforeUnmount(() => {
+  controller?.abort();
+  window.clearInterval(poll);
+  document.removeEventListener('visibilitychange', refresh);
+});
+
+function goTo(value: string | null) {
+  chosenDay.value = value && value < today.value ? value : null;
+}
+// The field reports every key while someone types a year, so it is read only when it is a day that
+// can have lists. Anything else gives way to the shown day when the field is left.
+const firstDay = '2026-01-01';
+const typedDay = ref(shownDay.value);
+watch(shownDay, (value) => (typedDay.value = value));
+function chooseTyped() {
+  if (typedDay.value >= firstDay && typedDay.value <= today.value) goTo(typedDay.value);
+}
+
+// A single list is open from the start; with more lists the overview comes first.
+const opened = ref<Record<string, boolean>>({});
+const isOpen = (list: DayList) => opened.value[list.id] ?? lists.value.length === 1;
+
+const editable = (list: DayList) =>
+  list.status === 'active' &&
+  canFillIn(day.value, today.value) &&
+  can(list.departmentId, 'canWrite');
+const saving = ref(new Set<string>());
+
+/** Shows an item as it now is, unless the page has moved on to another day. */
+function place(listId: string, onDay: string, item: DayItem) {
+  const list = lists.value.find((entry) => entry.id === listId);
+  const at = list?.items.findIndex((entry) => entry.id === item.id) ?? -1;
+  if (!list || at < 0 || day.value !== onDay) return;
+  list.items[at] = item;
+  list.started = true;
+}
+async function setItem(
+  list: DayList,
+  item: DayItem,
+  onDay: string,
+  state: ItemState,
+  note: string,
+) {
+  saves++;
+  saving.value.add(item.id);
+  try {
+    const saved = await api.setItem(hotelId.value, {
+      listId: list.id,
+      day: onDay,
+      itemId: item.id,
+      state,
+      note,
+      version: item.version,
+    });
+    place(list.id, onDay, saved);
+  } finally {
+    saves++;
+    saving.value.delete(item.id);
+  }
+}
+async function toggle(list: DayList, item: DayItem) {
+  if (saving.value.has(item.id)) return;
+  const onDay = day.value;
+  const before = { ...item };
+  const next = toggled(item);
+  place(list.id, onDay, { ...before, ...next, byName: '', at: null });
+  try {
+    await setItem(list, before, onDay, next.state, next.note);
+  } catch (error) {
+    place(list.id, onDay, before);
+    showNotice(
+      error instanceof ModuleRequestError && error.code === 'VERSION_CONFLICT'
+        ? messages.value.itemChanged
+        : errorMessage(messages.value, error),
+    );
+    await load(true);
+  }
+}
+let problemDay = '';
+function openProblem(list: DayList, item: DayItem) {
+  problem.value = { list, item: { ...item } };
+  problemDay = day.value;
+  opener = '#checklist-report-' + item.id;
+  problemOpen.value = true;
+}
+async function saveProblem(state: ItemState, note: string) {
+  const { list, item } = problem.value!;
+  await setItem(list, item, problemDay, state, note);
+  showNotice(state === 'issue' ? messages.value.problemSaved : messages.value.problemRemoved);
+}
+
+function openForm(list: DayList | null = null) {
+  editing.value = list;
+  opener = list ? `#checklist-card-${list.id} [aria-haspopup='menu']` : '.module-primary-action';
+  formOpen.value = true;
+}
+async function saveList(input: ListInput) {
+  await api.saveList(hotelId.value, input, editing.value ?? undefined);
+  showNotice(messages.value.saved);
+  saves++;
+  await load(true);
+}
+// After a dialog closes, give the focus back and catch up with what colleagues did meanwhile.
+watch([formOpen, problemOpen], async ([form, report]) => {
+  if (form || report) return;
+  refresh();
+  await nextTick();
+  document.querySelector<HTMLElement>(opener)?.focus({ preventScroll: true });
+});
+const { toggle: toggleArchive } = useOptimisticArchive({
+  rows: lists,
+  statusFilter: () => (showArchived.value ? 'all' : 'active'),
+  filters: () => [hotelId.value, chosenDay.value, showArchived.value],
+  commit: async (list, archived) => {
+    saves++;
+    await api.setArchived(hotelId.value, list, archived);
+    saves++;
+    archivedCount.value += archived ? 1 : -1;
+  },
+  show: showNotice,
+  messages: () => ({
+    archived: messages.value.archivedDone,
+    restored: messages.value.restoredDone,
+  }),
+  errorMessage: (error) => errorMessage(messages.value, error),
+  reload: () => load(true),
+});
+</script>
+<template>
+  <div>
+    <button
+      type="button"
+      class="module-breadcrumb"
+      @click="emit('back')"
+    >
+      <v-icon
+        icon="mdi-arrow-left"
+        size="var(--workstel-icon-sm)"
+      />{{ messages.back }}
+    </button>
+    <ModulePage
+      :title="messages.title"
+      :description="lists.length + ' ' + (lists.length === 1 ? messages.listOne : messages.lists)"
+      :empty-icon="manifest.icon"
+      :loading="loading"
+      :error="failure"
+      :empty="!lists.length"
+      :empty-title="isToday ? messages.emptyTitle : messages.emptyDayTitle"
+      :empty-description="
+        !isToday
+          ? messages.emptyDayDescription
+          : manageableDepartments.length
+            ? messages.emptyDescription
+            : messages.emptyReadOnly
+      "
+      :retry-label="messages.retry"
+      @retry="load()"
+    >
+      <template
+        v-if="isToday && manageableDepartments.length"
+        #actions
+      >
+        <v-btn
+          v-if="archivedCount || showArchived"
+          variant="text"
+          :prepend-icon="showArchived ? 'mdi-archive-off-outline' : 'mdi-archive-outline'"
+          @click="showArchived = !showArchived"
+          >{{ showArchived ? messages.hideArchived : messages.showArchived }}</v-btn
+        >
+        <v-btn
+          color="primary"
+          class="module-primary-action"
+          prepend-icon="mdi-plus"
+          :aria-label="messages.add"
+          @click="openForm()"
+          >{{ messages.add }}</v-btn
+        >
+      </template>
+      <template #toolbar>
+        <v-alert
+          v-if="runtime.demo"
+          type="info"
+          variant="tonal"
+          density="compact"
+          :icon="manifest.icon"
+          class="module-notice"
+          >{{ messages.demoNotice }}</v-alert
+        >
+        <div class="checklist-days">
+          <v-btn
+            icon="mdi-chevron-left"
+            variant="text"
+            :aria-label="messages.previousDay"
+            :title="messages.previousDay"
+            @click="goTo(addDays(shownDay, -1))"
+          />
+          <v-text-field
+            v-model="typedDay"
+            class="checklist-date"
+            type="date"
+            density="compact"
+            hide-details
+            :aria-label="messages.date"
+            :min="firstDay"
+            :max="today"
+            @change="chooseTyped"
+            @blur="typedDay = shownDay"
+          />
+          <v-btn
+            icon="mdi-chevron-right"
+            variant="text"
+            :disabled="isToday"
+            :aria-label="messages.nextDay"
+            :title="messages.nextDay"
+            @click="goTo(addDays(shownDay, 1))"
+          />
+          <p
+            class="checklist-day-text"
+            aria-live="polite"
+          >
+            <strong>{{ formatDay(shownDay) }}</strong
+            ><template v-if="!isToday"
+              ><br /><span>{{
+                canFillIn(shownDay, today) ? messages.fillYesterday : messages.readOnlyDay
+              }}</span></template
+            >
+          </p>
+          <v-btn
+            v-if="!isToday"
+            variant="text"
+            color="primary"
+            @click="goTo(null)"
+            >{{ messages.today }}</v-btn
+          >
+        </div>
+      </template>
+      <template #empty-action>
+        <v-btn
+          v-if="isToday && manageableDepartments.length"
+          variant="tonal"
+          color="primary"
+          prepend-icon="mdi-plus"
+          @click="openForm()"
+          >{{ messages.add }}</v-btn
+        >
+      </template>
+      <ul class="list-rows">
+        <ChecklistCard
+          v-for="list in lists"
+          :key="list.id"
+          :open="isOpen(list)"
+          :list="list"
+          :day="day"
+          :editable="editable(list)"
+          :past="!isToday"
+          :show-department="hotelScope.length > 1"
+          :busy="saving"
+          @update:open="opened[list.id] = $event"
+          @toggle="toggle(list, $event)"
+          @report="openProblem(list, $event)"
+        >
+          <template
+            v-if="isToday && can(list.departmentId, 'canManage')"
+            #menu
+          >
+            <ActionMenu :label="messages.moreActions + ' — ' + list.name"
+              ><v-list-item
+                v-if="list.status === 'active'"
+                prepend-icon="mdi-pencil-outline"
+                :title="messages.edit"
+                @click="openForm(list)" /><v-list-item
+                :prepend-icon="
+                  list.status === 'active' ? 'mdi-archive-outline' : 'mdi-archive-arrow-up-outline'
+                "
+                :title="list.status === 'active' ? messages.archive : messages.restore"
+                @click="toggleArchive(list)"
+            /></ActionMenu>
+          </template>
+        </ChecklistCard>
+      </ul>
+    </ModulePage>
+    <ListForm
+      v-model="formOpen"
+      :list="editing"
+      :departments="manageableDepartments"
+      :save="saveList"
+    />
+    <ProblemForm
+      v-model="problemOpen"
+      :item="problem?.item ?? null"
+      :save="saveProblem"
+    />
+    <UndoSnackbar
+      :message="notice"
+      :undo="undoAction"
+      @close="showNotice('')"
+    />
+  </div>
+</template>

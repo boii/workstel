@@ -722,9 +722,22 @@ Migration `202701020002_department_access.sql` adds one function, `workstel_admi
 
 ## Confirm a sign-in in place — 2 January 2027
 
-Not released yet.
+Released on 2 January 2027 at 18:14 WIB from commit 149daee as Pages deployment `ce4fbca7`. `scripts/verify-pages-deployment.mjs` passed, and so did the checks that need no sign-in.
+
+Not tested in production: everything that needs a login, Google, a real phone and Safari.
 
 Frontend only; no migration and no change to an edge function. Users, changing a password and Password Vault ask for the password in one window instead of signing the person out (SEC-23).
 
 - **Check after the release:** a developer whose last sign-in was more than 10 minutes ago gives one module in Users. The window appears, and after the password the module is given. Cancelling leaves the right as it was.
 - **Rollback:** redeploy the earlier frontend (Pages deployment `73fda632`).
+
+## Daily Checklist — 2 January 2027
+
+Not released yet.
+
+Migration `202701020003_daily_checklist.sql` adds the `checklist` module for Housekeeping: three tables, three functions and its row in `installed_modules`. It gives nobody access and adds no lists. It replaces the two checks that hold the module names, with `checklist` added, and changes no other function or record.
+
+- **Order:** the migration first, then the frontend. In the other order the module stays unavailable until the migration is there.
+- **Check after applying it:** the ledger holds `202701020003` once, `authenticated` can run the three functions and `anon` cannot, `module_access` has the same number of rows as before, and a call without a sign-in is refused.
+- **Check after the frontend:** a developer gives someone Daily Checklist as Supervisor in Housekeeping. That person adds a list, ticks a task and sees their name with it.
+- **Rollback:** redeploy the earlier frontend (Pages deployment `ce4fbca7`). That alone hides the module, and the tables can stay. To remove them too, run `infra/rollback-daily-checklist.sql`. It stops when there are lists, because their records would be lost. The migration can be applied again afterwards (tested in `supabase/tests/checklist.test.ts`).

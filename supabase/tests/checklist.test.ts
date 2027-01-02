@@ -1,0 +1,417 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile, readdir } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+
+type Row = Record<string, unknown>;
+type RpcResult = { data?: Row & Row[]; error?: string; meta?: Row };
+
+const hotel = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  housekeeping = 'aaaaaaaa-1111-4111-8111-111111111111',
+  frontOffice = 'aaaaaaaa-2222-4222-8222-222222222222',
+  supervisor = '11111111-1111-4111-8111-111111111111',
+  staffA = '22222222-2222-4222-8222-222222222222',
+  staffB = '33333333-3333-4333-8333-333333333333',
+  viewer = '44444444-4444-4444-8444-444444444444',
+  outsider = '55555555-5555-4555-8555-555555555555',
+  unknown = '99999999-9999-4999-8999-999999999999';
+
+async function setup() {
+  const db = new PGlite();
+  await db.exec(
+    `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique,raw_app_meta_data jsonb not null default '{}',raw_user_meta_data jsonb not null default '{}');create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;`,
+  );
+  for (const file of (await readdir('supabase/migrations')).sort())
+    await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
+  for (const [index, user] of [supervisor, staffA, staffB, viewer, outsider].entries())
+    await db.query('insert into auth.users(id,email) values ($1,$2)', [
+      user,
+      'user' + index + '@example.com',
+    ]);
+  await db.query("insert into public.workstel_hotels values ($1,'Hotel')", [hotel]);
+  for (const [id, code, name] of [
+    [housekeeping, 'housekeeping', 'Housekeeping'],
+    [frontOffice, 'front-office', 'Front Office'],
+  ])
+    await db.query(
+      'insert into public.workstel_departments(id,hotel_id,code,name) values ($1,$2,$3,$4)',
+      [id, hotel, code, name],
+    );
+  const grant = async (user: string, dept: string, write: boolean, manage: boolean) => {
+    await db.query(
+      'insert into workstel_private.staff_access(user_id,hotel_id,department_id,can_read) values ($1,$2,$3,true) on conflict do nothing',
+      [user, hotel, dept],
+    );
+    await db.query(
+      "insert into workstel_private.module_access(user_id,hotel_id,department_id,module_id,can_read,can_write,can_manage) values ($1,$2,$3,'checklist',true,$4,$5)",
+      [user, hotel, dept, write, manage],
+    );
+  };
+  await grant(supervisor, housekeeping, true, true);
+  await grant(staffA, housekeeping, true, false);
+  await grant(staffB, housekeeping, true, false);
+  await grant(viewer, housekeeping, false, false);
+  await grant(outsider, frontOffice, true, true);
+
+  const as = async (user: string) => {
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+    await db.exec('set role authenticated');
+  };
+  // Reads or changes the tables directly, past the functions.
+  const direct = async <T = Row>(sql: string, args: unknown[] = []) => {
+    await db.exec('reset role');
+    return (await db.query<T>(sql, args)).rows;
+  };
+  const rpc = async (name: string, args: unknown[]) =>
+    (
+      await db.query<{ r: RpcResult }>(
+        'select public.' + name + '(' + args.map((_, i) => '$' + (i + 1)).join(',') + ') as r',
+        args,
+      )
+    ).rows[0].r;
+  const day = async (date: string | null = null, archived = false) =>
+    rpc('checklist_get_day', [hotel, null, date, archived]);
+  const save = (input: unknown, id: string | null = null, version: number | null = null) =>
+    rpc('checklist_save_list', [hotel, housekeeping, input, id, version, 'save']);
+  const act = (action: string, id: string, version: number) =>
+    rpc('checklist_save_list', [hotel, housekeeping, null, id, version, action]);
+  const set = (
+    list: string,
+    date: string,
+    item: unknown,
+    state: string,
+    note: string | null,
+    version: number,
+  ) => rpc('checklist_set_item', [hotel, list, date, item, state, note, version]);
+  const dates = (
+    await direct<{ today: string; yesterday: string; older: string; tomorrow: string }>(
+      `select d::text as today,(d-1)::text as yesterday,(d-2)::text as older,(d+1)::text as tomorrow from workstel_private.checklist_today() d`,
+    )
+  )[0];
+  return { db, as, direct, rpc, day, save, act, set, ...dates };
+}
+
+test('Daily Checklist lists are kept by supervisors and read by their department', async (t) => {
+  const { db, as, day, save, act, rpc, direct } = await setup();
+  try {
+    let id = '';
+    await t.test('only a supervisor of the department adds a list', async () => {
+      const input = {
+        name: ' Public area ',
+        items: [{ text: ' Lobby floor ' }, { text: 'Lifts' }],
+      };
+      for (const user of [staffA, viewer, outsider]) {
+        await as(user);
+        assert.equal((await save(input)).error, 'ACCESS_DENIED');
+      }
+      await as(supervisor);
+      const saved = await save(input);
+      assert.equal(saved.data!.version, 1);
+      id = String(saved.data!.id);
+      const [list] = (await day()).data!;
+      assert.equal(list.name, 'Public area');
+      assert.equal(list.department_name, 'Housekeeping');
+      assert.equal(list.started, false);
+      assert.deepEqual(
+        (list.items as Row[]).map((item) => [item.text, item.state, item.version, item.listed]),
+        [
+          ['Lobby floor', 'open', 0, true],
+          ['Lifts', 'open', 0, true],
+        ],
+      );
+    });
+
+    await t.test('the department reads it, another department does not', async () => {
+      await as(viewer);
+      assert.equal((await day()).data!.length, 1);
+      await as(outsider);
+      assert.equal((await day()).data!.length, 0);
+      assert.equal(
+        (await rpc('checklist_get_day', [hotel, housekeeping, null, false])).error,
+        'ACCESS_DENIED',
+      );
+      assert.equal(
+        (await rpc('checklist_get_day', [unknown, null, null, false])).error,
+        'ACCESS_DENIED',
+      );
+    });
+
+    await t.test('wrong input is refused and changes nothing', async () => {
+      await as(supervisor);
+      const [list] = (await day()).data!;
+      const own = (list.items as Row[])[0];
+      const wrong: unknown[] = [
+        null,
+        [],
+        {},
+        { name: '', items: [{ text: 'a' }] },
+        { name: 'a'.repeat(101), items: [{ text: 'a' }] },
+        { name: 'a\nb', items: [{ text: 'a' }] },
+        { name: 5, items: [{ text: 'a' }] },
+        { name: 'a', items: [] },
+        { name: 'a', items: {} },
+        { name: 'a', items: ['a'] },
+        { name: 'a', items: [{ text: ' ' }] },
+        { name: 'a', items: [{ text: 'a'.repeat(201) }] },
+        { name: 'a', items: [{ text: 'a\tb' }] },
+        { name: 'a', items: [{ text: 'a', state: 'done' }] },
+        { name: 'a', items: [{ text: 'a', id: unknown }] },
+        { name: 'a', items: [{ text: 'a', id: null }] },
+        {
+          name: 'a',
+          items: [
+            { text: 'a', id: own.id },
+            { text: 'b', id: own.id },
+          ],
+        },
+        { name: 'a', items: Array.from({ length: 101 }, () => ({ text: 'a' })) },
+        { name: 'a', items: [{ text: 'a' }], hotel_id: unknown },
+      ];
+      for (const input of wrong)
+        assert.equal((await save(input, id, 1)).error, 'INVALID_INPUT', JSON.stringify(input));
+      assert.equal((await act('delete', id, 1)).error, 'INVALID_INPUT');
+      assert.equal(
+        (await rpc('checklist_save_list', [hotel, housekeeping, null, null, null, 'archive']))
+          .error,
+        'INVALID_INPUT',
+      );
+      assert.equal(
+        (await save({ name: 'a', items: [{ text: 'a' }] }, id, 9)).error,
+        'VERSION_CONFLICT',
+      );
+      assert.equal(
+        (await save({ name: 'a', items: [{ text: 'a' }] }, unknown, 1)).error,
+        'ACCESS_DENIED',
+      );
+      assert.equal((await day()).data![0].version, 1);
+    });
+
+    await t.test('an item keeps its id while it stays in the list', async () => {
+      const before = (await day()).data![0].items as Row[];
+      const saved = await save(
+        { name: 'Public area', items: [{ text: 'Toilets' }, { id: before[0].id, text: 'Lobby' }] },
+        id,
+        1,
+      );
+      assert.equal(saved.data!.version, 2);
+      const after = (await day()).data![0].items as Row[];
+      assert.deepEqual(
+        after.map((item) => item.text),
+        ['Toilets', 'Lobby'],
+      );
+      assert.equal(after[1].id, before[0].id);
+    });
+
+    await t.test('archived lists leave the day and can come back', async () => {
+      assert.equal((await act('archive', id, 2)).data!.version, 3);
+      const hidden = await day();
+      assert.equal(hidden.data!.length, 0);
+      assert.equal(hidden.meta!.archived, 1);
+      assert.equal((await day(null, true)).data![0].status, 'archived');
+      assert.equal((await act('restore', id, 3)).data!.version, 4);
+      assert.equal((await day()).data!.length, 1);
+    });
+
+    await t.test('a department has at most 50 active lists', async () => {
+      await direct(
+        `insert into public.checklist_lists(hotel_id,department_id,name,items,created_by,updated_by)
+         select hotel_id,department_id,'List '||n,items,created_by,updated_by from public.checklist_lists, generate_series(1,49) n`,
+      );
+      await as(supervisor);
+      assert.equal((await day()).data!.length, 50);
+      assert.equal((await save({ name: 'One more', items: [{ text: 'a' }] })).error, 'LIST_LIMIT');
+      assert.ok((await act('archive', id, 4)).data);
+      assert.ok((await save({ name: 'One more', items: [{ text: 'a' }] })).data);
+      assert.equal((await act('restore', id, 5)).error, 'LIST_LIMIT');
+    });
+  } finally {
+    await db.close();
+  }
+});
+
+test('Daily Checklist days record who did what and never change afterwards', async (t) => {
+  const { db, as, day, save, act, set, direct, rpc, today, yesterday, older, tomorrow } =
+    await setup();
+  try {
+    await as(supervisor);
+    const id = String(
+      (
+        await save({
+          name: 'Morning',
+          items: [{ text: 'Lobby' }, { text: 'Toilets' }, { text: 'Lifts' }],
+        })
+      ).data!.id,
+    );
+    const items = async (date: string | null = null) =>
+      ((await day(date)).data!.find((row) => row.id === id)?.items ?? []) as Row[];
+    const [lobby, toilets, lifts] = (await items()).map((item) => String(item.id));
+
+    await t.test('staff tick; viewers and other departments cannot', async () => {
+      for (const user of [viewer, outsider]) {
+        await as(user);
+        assert.equal((await set(id, today, lobby, 'done', '', 0)).error, 'ACCESS_DENIED');
+      }
+      assert.equal((await direct('select 1 from public.checklist_runs')).length, 0);
+      await as(staffA);
+      const ticked = (await set(id, today, lobby, 'done', null, 0)).data!;
+      assert.equal(ticked.state, 'done');
+      assert.equal(ticked.version, 1);
+      assert.equal(ticked.by_name, 'user1');
+      assert.ok(ticked.at);
+      assert.equal((await day()).data![0].started, true);
+      assert.equal((await set(unknown, today, lobby, 'done', '', 0)).error, 'ACCESS_DENIED');
+    });
+
+    await t.test('a colleague ticking the same item keeps the first name', async () => {
+      await as(staffB);
+      const same = (await set(id, today, lobby, 'done', '', 0)).data!;
+      assert.equal(same.by_name, 'user1');
+      assert.equal(same.version, 1);
+      assert.equal((await set(id, today, lobby, 'open', '', 0)).error, 'VERSION_CONFLICT');
+    });
+
+    await t.test('a problem may have a note, and a tick can be taken back', async () => {
+      assert.equal((await set(id, today, toilets, 'issue', '', 0)).data!.state, 'issue');
+      const noted = (await set(id, today, toilets, 'issue', ' Tap leaks ', 1)).data!;
+      assert.equal(noted.note, 'Tap leaks');
+      assert.equal((await set(id, today, toilets, 'done', 'Tap leaks', 2)).data!.note, 'Tap leaks');
+      const open = (await set(id, today, lobby, 'open', '', 1)).data!;
+      assert.deepEqual([open.state, open.by_name, open.at, open.version], ['open', '', null, 2]);
+      await set(id, today, lobby, 'done', '', 2);
+    });
+
+    await t.test('wrong input is refused', async () => {
+      for (const args of [
+        [today, lobby, 'finished', '', 3],
+        [today, lobby, null, '', 3],
+        [today, lobby, 'open', 'note', 3],
+        [today, lobby, 'issue', 'a'.repeat(501), 3],
+        [today, null, 'done', '', 3],
+        [null, lobby, 'done', '', 3],
+        [today, lobby, 'done', '', null],
+      ])
+        assert.equal(
+          (await rpc('checklist_set_item', [hotel, id, ...args])).error,
+          'INVALID_INPUT',
+          JSON.stringify(args),
+        );
+      assert.equal((await set(id, today, unknown, 'done', '', 0)).error, 'VERSION_CONFLICT');
+      assert.equal((await day(tomorrow)).error, 'INVALID_INPUT');
+      assert.equal((await set(id, tomorrow, lobby, 'done', '', 0)).error, 'DAY_CLOSED');
+    });
+
+    await t.test('a changed list changes today but keeps what was done', async () => {
+      await as(supervisor);
+      // Lobby (done) and Lifts (not filled in) leave the list.
+      const saved = await save(
+        { name: 'Morning round', items: [{ text: 'Garden' }, { id: toilets, text: 'Toilets' }] },
+        id,
+        1,
+      );
+      assert.ok(saved.data);
+      const list = (await day()).data![0];
+      assert.equal(list.name, 'Morning round');
+      assert.deepEqual(
+        (list.items as Row[]).map((item) => [item.text, item.state, item.listed]),
+        [
+          ['Garden', 'open', true],
+          ['Toilets', 'done', true],
+          ['Lobby', 'done', false],
+        ],
+      );
+      await as(staffA);
+      assert.equal((await set(id, today, lifts, 'done', '', 0)).error, 'VERSION_CONFLICT');
+    });
+
+    await t.test('yesterday can still be filled in, older days cannot', async () => {
+      await as(staffA);
+      // The list did not exist yesterday.
+      assert.equal((await items(yesterday)).length, 0);
+      await direct("update public.checklist_lists set created_at=created_at - interval '5 days'");
+      await as(staffA);
+      const late = await items(yesterday);
+      assert.deepEqual(
+        late.map((item) => item.text),
+        ['Garden', 'Toilets'],
+      );
+      // An item that is no longer in the list is refused and does not start the day.
+      assert.equal((await set(id, yesterday, lifts, 'done', '', 0)).error, 'VERSION_CONFLICT');
+      assert.equal((await day(yesterday)).data![0].started, false);
+      assert.equal((await set(id, yesterday, late[0].id, 'done', '', 0)).data!.state, 'done');
+      assert.equal((await set(id, older, late[0].id, 'done', '', 0)).error, 'DAY_CLOSED');
+      const empty = (await day(older)).data![0];
+      assert.equal(empty.started, false);
+      assert.deepEqual(empty.items, []);
+      assert.equal((await items(today))[0].state, 'open');
+    });
+
+    await t.test('later changes of the list leave earlier days alone', async () => {
+      const before = (await day(yesterday)).data;
+      await as(supervisor);
+      assert.ok((await save({ name: 'Evening', items: [{ text: 'Pool' }] }, id, 2)).data);
+      const after = (await day(yesterday)).data!;
+      assert.equal(after[0].name, 'Morning round');
+      assert.deepEqual(
+        (after[0].items as Row[]).map((item) => [item.text, item.state]),
+        (before![0].items as Row[]).map((item) => [item.text, item.state]),
+      );
+      assert.ok((await act('archive', id, 3)).data);
+      assert.equal((await day(yesterday)).data!.length, 1);
+      assert.equal((await day(older)).data!.length, 0);
+      await as(staffA);
+      assert.equal((await set(id, yesterday, toilets, 'done', '', 0)).error, 'LIST_ARCHIVED');
+    });
+
+    await t.test('the audit log names every outcome without the notes', async () => {
+      const rows = await direct<{ action: string; outcome: string }>(
+        "select distinct action,outcome from workstel_private.audit_events where action like 'checklist.%' order by 1,2",
+      );
+      assert.deepEqual(
+        rows.map((row) => row.action + ' ' + row.outcome),
+        [
+          'checklist.day.read success',
+          'checklist.item.done success',
+          'checklist.item.issue success',
+          'checklist.item.open success',
+          'checklist.item.write denied',
+          'checklist.list.archive success',
+          'checklist.list.save success',
+        ],
+      );
+    });
+  } finally {
+    await db.close();
+  }
+});
+
+test('the rollback removes Daily Checklist and leaves the other modules', async () => {
+  const { db, as, save, direct } = await setup();
+  try {
+    await as(supervisor);
+    await save({ name: 'Morning', items: [{ text: 'Lobby' }] });
+    await db.exec('reset role');
+    const rollback = await readFile('infra/rollback-daily-checklist.sql', 'utf8');
+    // Lists that hold work are only dropped on purpose.
+    await assert.rejects(db.exec(rollback), /checklist/i);
+    await db.exec('rollback');
+    await direct('delete from public.checklist_lists');
+    await db.exec(rollback);
+    const modules = await direct<{ module_id: string }>(
+      'select module_id from workstel_private.installed_modules order by 1',
+    );
+    assert.ok(modules.length === 7 && !modules.some((row) => row.module_id === 'checklist'));
+    assert.equal(
+      (
+        await direct<{ n: number }>(
+          "select count(*)::int as n from pg_proc where proname like 'checklist\\_%'",
+        )
+      )[0].n,
+      0,
+    );
+    // The migration can be applied again afterwards.
+    await db.exec(await readFile('supabase/migrations/202701020003_daily_checklist.sql', 'utf8'));
+  } finally {
+    await db.close();
+  }
+});

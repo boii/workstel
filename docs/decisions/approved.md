@@ -98,6 +98,7 @@ Every module could be given in every department, so Users listed modules that a 
 | ------------------------------------------------------ | ------------------------- |
 | AC Care                                                | Engineering               |
 | Room Turnaround                                        | Housekeeping              |
+| Daily Checklist                                        | Housekeeping              |
 | Sales CRM                                              | Sales & Marketing         |
 | Vehicle Checklist                                      | Front Office, Engineering |
 | Bin Card, Documents, Casual Attendance, Password Vault | all                       |
@@ -134,3 +135,17 @@ A change that needs a recent sign-in used to end with "Sign in again", which sig
 - **Google** is offered in the window when it is switched on. Google returns to the start page, so unsaved input is lost and the change must be repeated. The window says so.
 - **First access for a new account** does not ask. Leaving for Google there would lose the temporary password, which is shown only afterwards. If the sign-in gets too old at that moment, the rest is given in Manage.
 - **Not built:** keeping a change while someone goes to Google and back.
+
+## Daily Checklist — 2 January 2027
+
+Rules: MOD-12, MOD-33, CMP-11.
+
+The owner asked for a daily checklist with only the first features, easy to use, for Housekeeping first, with loose rules that can grow later.
+
+- **Lists, not schedules.** A Supervisor writes a list, one task per line. It is there again every day for the whole department. A shift is a list of its own, with the shift in its name.
+- **Loose on purpose.** Nobody has to finish a list, a problem needs no note, tasks can be done in any order, and a tick can be taken back. Nothing is locked while the department learns what it needs.
+- **Two fixed rules.** Staff fill in today and yesterday; older days are a record. A change of a list never changes an earlier day. Without these the history would mean nothing.
+- **The day changes at midnight.** Yesterday stays open, which also covers a night shift that ends in the morning.
+- **Who did it is visible.** The name and time of the last tick stand with the task, for the department only. See [contracts.md](contracts.md).
+- **Room to grow.** Each day keeps its own copy of the tasks, and each tick has its own record, so a rule such as a required note, photos or approval can be added later without changing what is stored. Another department is one code in a migration.
+- **Not built:** photos, notifications, tasks for one person, approval, weekly or monthly lists, charts, export, and links to other modules. A pilot with one or two lists comes first.

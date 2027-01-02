@@ -40,6 +40,7 @@ test('modules have no page shortcuts and Vault keeps empty-state copy in both mo
     'ac-care',
     'bin-card',
     'casual-attendance',
+    'checklist',
     'documents',
     'room-turnaround',
     'sales-crm',

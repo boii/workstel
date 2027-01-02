@@ -176,6 +176,9 @@ function validCalls(ids: Ids, today: string): Record<string, unknown[]> {
     casual_attendance_self_mark: ['check_in', null],
     casual_attendance_self_status: [],
     casual_attendance_settings: [hotel, department],
+    checklist_get_day: [hotel, department, today, false],
+    checklist_save_list: [hotel, department, null, ids.checklist, 1, 'archive'],
+    checklist_set_item: [hotel, ids.checklist, today, ids.checklistItem, 'done', '', 0],
     documents_list: [hotel, department, 'all', null, '', null, 10],
     documents_save: [hotel, department, null, ids.document, 1, 'archive'],
     room_turnaround_room_save: [hotel, department, null, ids.room, 1, 'archive'],
@@ -249,6 +252,7 @@ function saveInputs(ids: Ids, today: string): Record<string, [string, Row]> {
       { code: 'TOWEL', name: 'Towel', unit: 'pcs', location: '', minQuantity: 0 },
     ],
     casual_attendance_save_person: [ids.person, person('Sari', today)],
+    checklist_save_list: [ids.checklist, { name: 'Night', items: [{ text: 'Lock the store' }] }],
     documents_save: [ids.document, documentLink('Checklist')],
     room_turnaround_room_save: [ids.room, { roomNumber: '109', floor: '1', roomType: 'Suite' }],
     sales_account_save: [ids.salesAccount, { name: 'PT Baru', type: 'corporate' }],
@@ -516,6 +520,10 @@ test('every table and server function follows the access and audit rules', async
       ]),
       person: await create('casual_attendance_save_person', [...scope, person('Rina', today)]),
       newPerson: await create('casual_attendance_save_person', [...scope, person('Budi', today)]),
+      checklist: await create('checklist_save_list', [
+        ...scope,
+        { name: 'Morning', items: [{ text: 'Sweep the lobby' }] },
+      ]),
       document: await create('documents_save', [...scope, documentLink('SOP')]),
       room: await create('room_turnaround_room_save', [
         ...scope,
@@ -538,6 +546,8 @@ test('every table and server function follows the access and audit rules', async
         { name: 'Shuttle', plateNumber: 'B 1234 XY' },
       ]),
     };
+    const lists = (await rpc('checklist_get_day', scope)).data as { items: { id: string }[] }[];
+    ids.checklistItem = lists[0].items[0].id;
     ids.deal = await create('sales_deal_save', [hotel, deal(ids.salesAccount)]);
     await create('sales_activity_log', [
       hotel,
@@ -732,6 +742,7 @@ test('every table and server function follows the access and audit rules', async
         'ac_care_work_set',
         'bin_card_record_entry',
         'casual_attendance_mark',
+        'checklist_set_item',
         'documents_save create',
         'documents_save update',
         'room_turnaround_task_update',

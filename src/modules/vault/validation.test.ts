@@ -58,6 +58,7 @@ test('only implemented modules can be opened while the rest stay disabled', () =
       'room-turnaround',
       'casual-attendance',
       'sales-crm',
+      'checklist',
       'documents',
     ],
   );

@@ -5,7 +5,8 @@
 --     -v can_write=true -v can_manage=false < grant-module-access.sql
 -- department: front-office | sales | engineering | it | accounting | human-resource |
 --   admin-general | housekeeping
--- module: vehicle | bin-card | documents | sales-crm | room-turnaround | casual-attendance | ac-care
+-- module: vehicle | bin-card | documents | sales-crm | room-turnaround | casual-attendance | ac-care |
+--   checklist
 -- Read access is always granted; write records inspections or stock movements; manage edits
 -- vehicles or items. The staff member must already have enabled staff_access in that department.
 -- A department that does not use the module (MOD-33) gets no new grant, and the result is then

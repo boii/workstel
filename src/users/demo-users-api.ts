@@ -21,6 +21,7 @@ const departments: DepartmentRef[] = [
 /** The same list as the server's (MOD-33). */
 const moduleDepartments: Record<string, string[]> = {
   'ac-care': ['engineering'],
+  checklist: ['housekeeping'],
   'room-turnaround': ['housekeeping'],
   'sales-crm': ['sales'],
   vehicle: ['front-office', 'engineering'],
@@ -85,6 +86,7 @@ export function createDemoUsersApi(): UsersApi {
           'ac-care',
           'bin-card',
           'casual-attendance',
+          'checklist',
           'documents',
           'room-turnaround',
           'sales-crm',

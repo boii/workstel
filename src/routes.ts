@@ -7,6 +7,7 @@ import { salesCrmRoutes } from './modules/sales-crm/routes';
 import { roomTurnaroundRoutes } from './modules/room-turnaround/routes';
 import { casualAttendanceRoutes } from './modules/casual-attendance/routes';
 import { acCareRoutes } from './modules/ac-care/routes';
+import { checklistRoutes } from './modules/checklist/routes';
 
 export const shellPaths: Record<string, string> = {
   Dashboard: '/',
@@ -33,6 +34,7 @@ export const routes: RouteRecordRaw[] = [
   ...roomTurnaroundRoutes,
   ...casualAttendanceRoutes,
   ...acCareRoutes,
+  ...checklistRoutes,
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',

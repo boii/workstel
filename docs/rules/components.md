@@ -20,7 +20,7 @@ How to read these rules: [README.md](README.md). Colour, layout and touch size: 
 
 ## Lists and row actions
 
-- **CMP-11 · MUST** — Render record lists as `<ul class="list-rows">` with `ListRow` from `src/shared/list-row.vue`: identity in the default slot (optional `icon`), status in `#status`, actions in `#actions`. Write no row grid, padding, separator or narrow-screen row rule in a module. `[auto: styles:check, for raw <v-list>]`
+- **CMP-11 · MUST** — Render record lists as `<ul class="list-rows">` with `ListRow` from `src/shared/list-row.vue`: identity in the default slot (optional `icon`), status in `#status`, actions in `#actions`. Write no row grid, padding, separator or narrow-screen row rule in a module. Except: the lists of Daily Checklist open in place, which a ListRow cannot, so that module owns their rows inside `list-rows`. `[auto: styles:check, for raw <v-list>]`
 - **CMP-12 · MUST** — Style the row's main action `variant="tonal"` with `class="row-primary-action"` and no `color`, and a second labelled action `variant="text"` with `class="row-secondary-action"`. Everything else goes in the ⋮ `ActionMenu`. `[manual]`
 - **CMP-13 · MUST** — Name the record in every row action's `aria-label`: "More actions — Bath towel". `[manual]`
 - **CMP-14 · MUST** — Use `ActionMenu` or `FilterGroup` instead of a raw `<v-menu>`; list items inside `ActionMenu` are fine. Show no menu without entries for this person. `[auto: styles:check, for raw <v-menu>]`
