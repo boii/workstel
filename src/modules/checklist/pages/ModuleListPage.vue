@@ -8,13 +8,14 @@ import { ModuleRequestError } from '../../../core/module-rpc';
 import { runtime } from '../../../config/runtime';
 import type { ModuleAssignment } from '../../../core/module-access';
 import ChecklistCard from '../components/ChecklistCard.vue';
+import OpenProblems from '../components/OpenProblems.vue';
 import ListForm from '../components/ListForm.vue';
 import ProblemForm from '../components/ProblemForm.vue';
 import { errorMessage, formatDay, useChecklistMessages } from '../composables/useChecklistMessages';
 import { createDemoChecklistApi, demoDepartments, demoHotelId } from '../demo-api';
 import { createLiveChecklistApi } from '../live-api';
 import manifest from '../manifest';
-import type { DayItem, DayList, ItemState, ListInput } from '../types';
+import type { DayItem, DayList, ItemState, ListInput, OpenProblem } from '../types';
 import { addDays, canFillIn, hotelToday, toggled } from '../validation';
 import '../styles.css';
 
@@ -50,6 +51,11 @@ const manageableDepartments = computed(() =>
 );
 
 const lists = ref<DayList[]>([]);
+/** The open problems of earlier days; only today has them. */
+const problems = ref<OpenProblem[]>([]);
+const problemCount = ref(0);
+/** A few problems show at once; more of them would push the lists of today off the screen. */
+const problemsOpen = ref<boolean>();
 const today = ref(hotelToday());
 /** The day that `lists` belongs to. */
 const day = ref('');
@@ -99,6 +105,9 @@ async function load(quiet = false) {
     if (day.value && !chosenDay.value && result.today !== today.value)
       showNotice(messages.value.newDay);
     lists.value = result.lists;
+    problems.value = result.problems;
+    problemCount.value = result.problemCount;
+    if (problems.value.length) problemsOpen.value ??= problems.value.length <= 3;
     today.value = result.today;
     day.value = result.day;
     archivedCount.value = result.archivedCount;
@@ -165,51 +174,91 @@ function place(listId: string, onDay: string, item: DayItem) {
   list.items[at] = item;
   list.started = true;
 }
-async function setItem(
-  list: DayList,
-  item: DayItem,
-  onDay: string,
-  state: ItemState,
-  note: string,
-) {
+/** Runs a save, and keeps a reload that overlaps it from showing older data. */
+async function save<T>(key: string, run: () => Promise<T>) {
   saves++;
-  saving.value.add(item.id);
+  saving.value.add(key);
   try {
-    const saved = await api.setItem(hotelId.value, {
-      listId: list.id,
-      day: onDay,
-      itemId: item.id,
-      state,
-      note,
-      version: item.version,
-    });
-    place(list.id, onDay, saved);
+    return await run();
   } finally {
     saves++;
-    saving.value.delete(item.id);
+    saving.value.delete(key);
     if (reloadAfterSaves && !saving.value.size) {
       reloadAfterSaves = false;
       void load(true);
     }
   }
 }
+const setItem = (list: DayList, item: DayItem, onDay: string, state: ItemState, note: string) =>
+  save(item.id, async () => {
+    const change = { listId: list.id, day: onDay, itemId: item.id, state, note };
+    const saved = await api.setItem(hotelId.value, { ...change, version: item.version });
+    place(list.id, onDay, saved);
+  });
+const saveError = (error: unknown) =>
+  error instanceof ModuleRequestError && error.code === 'VERSION_CONFLICT'
+    ? messages.value.itemChanged
+    : errorMessage(messages.value, error);
 async function toggle(list: DayList, item: DayItem) {
   if (saving.value.has(item.id)) return;
   const onDay = day.value;
   const before = { ...item };
   const next = toggled(item);
-  place(list.id, onDay, { ...before, ...next, byName: '', at: null });
+  place(list.id, onDay, {
+    ...before,
+    ...next,
+    byName: '',
+    at: null,
+    solvedBy: '',
+    solvedAt: null,
+  });
   try {
     await setItem(list, before, onDay, next.state, next.note);
   } catch (error) {
     place(list.id, onDay, before);
-    showNotice(
-      error instanceof ModuleRequestError && error.code === 'VERSION_CONFLICT'
-        ? messages.value.itemChanged
-        : errorMessage(messages.value, error),
-    );
+    showNotice(saveError(error));
     await load(true);
   }
+}
+
+const markProblem = ({ id, listId, day, version }: OpenProblem, solved: boolean) =>
+  save(day + id, () =>
+    api.solveProblem(hotelId.value, { listId, day, itemId: id, solved, version }),
+  );
+/** A solved problem leaves the list at once; a failed save brings it back. */
+async function solve(problem: OpenProblem) {
+  const at = problems.value.indexOf(problem);
+  problems.value = problems.value.filter((entry) => entry !== problem);
+  problemCount.value--;
+  void nextTick(() => {
+    // The button that was used is gone: go on with the next problem.
+    const left = document.querySelectorAll<HTMLElement>('.checklist-solve');
+    const next = left[Math.min(at, left.length - 1)];
+    (next ?? document.querySelector<HTMLElement>('.checklist-days .v-btn'))?.focus({
+      preventScroll: true,
+    });
+  });
+  try {
+    const { version } = await markProblem(problem, true);
+    showNotice(messages.value.problemSolved, () => void reopen({ ...problem, version }));
+  } catch (error) {
+    if (day.value === today.value) {
+      problems.value.splice(at, 0, problem);
+      problemCount.value++;
+    }
+    showNotice(saveError(error));
+    await load(true);
+  }
+}
+async function reopen(problem: OpenProblem) {
+  showNotice('');
+  try {
+    await markProblem(problem, false);
+    showNotice(messages.value.problemReopened);
+  } catch (error) {
+    showNotice(saveError(error));
+  }
+  await load(true);
 }
 let problemDay = '';
 function openProblem(list: DayList, item: DayItem) {
@@ -272,7 +321,7 @@ const { toggle: toggleArchive } = useOptimisticArchive({
       :empty-icon="manifest.icon"
       :loading="loading"
       :error="failure"
-      :empty="!lists.length"
+      :empty="!lists.length && !problems.length"
       :empty-title="isToday ? messages.emptyTitle : messages.emptyDayTitle"
       :empty-description="
         !isToday
@@ -372,7 +421,20 @@ const { toggle: toggleArchive } = useOptimisticArchive({
           >{{ messages.add }}</v-btn
         >
       </template>
-      <ul class="list-rows">
+      <OpenProblems
+        v-if="problems.length"
+        :open="!!problemsOpen"
+        :problems="problems"
+        :total="problemCount"
+        :show-department="hotelScope.length > 1"
+        :can-solve="(problem) => can(problem.departmentId, 'canWrite')"
+        @update:open="problemsOpen = $event"
+        @solve="solve"
+      />
+      <ul
+        v-if="lists.length"
+        class="list-rows"
+      >
         <ChecklistCard
           v-for="list in lists"
           :key="list.id"

@@ -27,6 +27,21 @@ const item = {
   version: 1,
   by_name: 'Siti',
   at: '2027-01-02T00:10:00Z',
+  solved_by_name: '',
+  solved_at: null,
+};
+const problem = {
+  id: itemId,
+  list_id: listId,
+  list_name: 'Morning',
+  department_id: department,
+  department_name: 'Housekeeping',
+  day: '2027-01-01',
+  text: 'Sweep the lobby',
+  note: 'The broom is broken',
+  version: 2,
+  by_name: 'Siti',
+  at: '2027-01-01T00:10:00Z',
 };
 const row = {
   id: listId,
@@ -39,7 +54,13 @@ const row = {
   started: true,
   items: [item],
 };
-const meta = { today: '2027-01-02', day: '2027-01-02', archived: 0 };
+const meta = {
+  today: '2027-01-02',
+  day: '2027-01-02',
+  archived: 0,
+  problems: [problem],
+  problem_count: 3,
+};
 const fails = (code: string) => (error: unknown) =>
   error instanceof ModuleRequestError && error.code === code;
 
@@ -97,17 +118,27 @@ test('one tap ticks or unticks, and a note is never lost', () => {
   const solved = toggled({ state: 'issue', note: 'Light is off' });
   assert.deepEqual(solved, { state: 'done', note: 'Light is off' });
   assert.deepEqual(toggled(solved), { state: 'issue', note: 'Light is off' });
-  assert.deepEqual(progress([{ state: 'done' }, { state: 'issue' }, { state: 'open' }]), {
-    total: 3,
-    done: 1,
-    issues: 1,
-  });
+});
+
+test('a solved problem no longer counts as a problem, and not as a done task', () => {
+  const unsolved = { solvedAt: null };
+  assert.deepEqual(
+    progress([
+      { state: 'done', ...unsolved },
+      { state: 'issue', ...unsolved },
+      { state: 'issue', solvedAt: '2027-01-02T00:10:00Z' },
+      { state: 'open', ...unsolved },
+    ]),
+    { total: 4, done: 1, issues: 1 },
+  );
 });
 
 test('answers of another shape or hotel are refused', () => {
   const day = parseDay([row], meta, hotel);
   assert.equal(day.lists[0].items[0].byName, 'Siti');
   assert.equal(day.archivedCount, 0);
+  assert.equal(day.problemCount, 3);
+  assert.equal(day.problems[0].listName, 'Morning');
   for (const wrong of [
     { ...row, hotel_id: listId },
     { ...row, id: 'x' },
@@ -117,7 +148,18 @@ test('answers of another shape or hotel are refused', () => {
     null,
   ])
     assert.throws(() => parseDay([wrong], meta, hotel), fails('INVALID_RESPONSE'));
-  for (const wrong of [undefined, { ...meta, today: 'today' }, { ...meta, archived: -1 }])
+  for (const wrong of [
+    undefined,
+    { ...meta, today: 'today' },
+    { ...meta, archived: -1 },
+    { ...meta, problems: undefined },
+    { ...meta, problem_count: null },
+    { ...meta, problems: [null] },
+    { ...meta, problems: [{ ...problem, list_id: 'x' }] },
+    { ...meta, problems: [{ ...problem, day: 'yesterday' }] },
+    { ...meta, problems: [{ ...problem, at: null }] },
+    { ...meta, problems: [{ ...problem, note: null }] },
+  ])
     assert.throws(() => parseDay([row], wrong, hotel), fails('INVALID_RESPONSE'));
   assert.throws(() => parseDay({}, meta, hotel), fails('INVALID_RESPONSE'));
   for (const wrong of [
@@ -126,13 +168,19 @@ test('answers of another shape or hotel are refused', () => {
     { ...item, version: 1.5 },
     { ...item, at: 'yesterday' },
     { ...item, by_name: null },
+    { ...item, solved_by_name: undefined },
+    { ...item, solved_at: 'today' },
   ])
     assert.throws(() => parseItem(wrong), fails('INVALID_RESPONSE'));
 });
 
 test('the live service sends the scope and the version of what was on the screen', async () => {
   const calls: [string, Record<string, unknown>][] = [];
-  const answers: Record<string, unknown> = { checklist_get_day: [row], checklist_set_item: item };
+  const answers: Record<string, unknown> = {
+    checklist_get_day: [row],
+    checklist_set_item: item,
+    checklist_solve_problem: item,
+  };
   const api = createLiveChecklistApi((async (name: string, args: Record<string, unknown>) => {
     calls.push([name, args]);
     return { data: answers[name] ?? {}, meta };
@@ -147,6 +195,13 @@ test('the live service sends the scope and the version of what was on the screen
     state: 'issue',
     note: ' Light is off ',
     version: 3,
+  });
+  await api.solveProblem(hotel, {
+    listId,
+    day: '2027-01-01',
+    itemId,
+    solved: true,
+    version: 4,
   });
   assert.deepEqual(calls, [
     [
@@ -185,6 +240,17 @@ test('the live service sends the scope and the version of what was on the screen
         p_state: 'issue',
         p_note: 'Light is off',
         p_expected_version: 3,
+      },
+    ],
+    [
+      'checklist_solve_problem',
+      {
+        p_hotel_id: hotel,
+        p_list_id: listId,
+        p_day: '2027-01-01',
+        p_item_id: itemId,
+        p_solved: true,
+        p_expected_version: 4,
       },
     ],
   ]);
@@ -239,4 +305,35 @@ test('the demo follows the rules of the server', async () => {
   assert.equal((await at(null, true)).lists.length, 3);
   assert.equal((await at(null)).archivedCount, 1);
   await assert.rejects(set(first, 'open'), fails('LIST_ARCHIVED'));
+});
+
+test('in the demo an open problem of an earlier day stays until somebody solves it', async () => {
+  const api = createDemoChecklistApi();
+  const at = (day: string | null) =>
+    api.getDay({ hotelId: demoHotelId, day, includeArchived: false });
+  const { today, problems, problemCount } = await at(null);
+  assert.equal(problemCount, 1);
+  const [open] = problems;
+  assert.equal(open.day, addDays(today, -1));
+  assert.equal((await at(open.day)).problems.length, 0, 'only today lists them');
+
+  const mark = (version: number, solved: boolean) =>
+    api.solveProblem(demoHotelId, {
+      listId: open.listId,
+      day: open.day,
+      itemId: open.id,
+      solved,
+      version,
+    });
+  await assert.rejects(mark(open.version + 1, true), fails('VERSION_CONFLICT'));
+  const solved = await mark(open.version, true);
+  assert.deepEqual(
+    [solved.state, solved.byName, solved.solvedBy],
+    ['issue', open.byName, 'Demo Admin'],
+  );
+  assert.equal((await mark(open.version, true)).version, solved.version, 'repeating is safe');
+  assert.equal((await at(null)).problemCount, 0);
+
+  await mark(solved.version, false);
+  assert.equal((await at(null)).problemCount, 1);
 });

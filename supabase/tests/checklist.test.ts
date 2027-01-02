@@ -84,12 +84,19 @@ async function setup() {
     note: string | null,
     version: number,
   ) => rpc('checklist_set_item', [hotel, list, date, item, state, note, version]);
+  const solve = (
+    list: string,
+    date: string | null,
+    item: unknown,
+    solved: boolean | null,
+    version: number | null,
+  ) => rpc('checklist_solve_problem', [hotel, list, date, item, solved, version]);
   const dates = (
     await direct<{ today: string; yesterday: string; older: string; tomorrow: string }>(
       `select d::text as today,(d-1)::text as yesterday,(d-2)::text as older,(d+1)::text as tomorrow from workstel_private.checklist_today() d`,
     )
   )[0];
-  return { db, as, direct, rpc, day, save, act, set, ...dates };
+  return { db, as, direct, rpc, day, save, act, set, solve, ...dates };
 }
 
 test('Daily Checklist lists are kept by supervisors and read by their department', async (t) => {
@@ -390,6 +397,215 @@ test('Daily Checklist days record who did what and never change afterwards', asy
   }
 });
 
+test('a problem stays open until somebody marks it as solved', async (t) => {
+  const { db, as, day, save, act, set, solve, direct, rpc, today, yesterday, older } =
+    await setup();
+  try {
+    await as(supervisor);
+    const id = String(
+      (await save({ name: 'Morning', items: [{ text: 'Lobby' }, { text: 'Lifts' }] })).data!.id,
+    );
+    await direct("update public.checklist_lists set created_at=created_at - interval '9 days'");
+    await as(staffA);
+    const [lobby, lifts] = ((await day()).data![0].items as Row[]).map((item) => String(item.id));
+    const problems = async () => (await day()).meta!.problems as Row[];
+    const item = async (date: string, which: string) =>
+      ((await day(date)).data!.find((row) => row.id === id)!.items as Row[]).find(
+        (row) => row.id === which,
+      )!;
+
+    await t.test('today shows the problems of earlier days, and not its own', async () => {
+      await set(id, yesterday, lobby, 'issue', ' Lamp is off ', 0);
+      await set(id, yesterday, lifts, 'done', 'Lamp was off', 0);
+      await set(id, today, lifts, 'issue', 'Mirror', 0);
+      const result = await day();
+      assert.equal(result.meta!.problem_count, 1);
+      const [{ at, ...open }] = result.meta!.problems as Row[];
+      assert.ok(at);
+      assert.deepEqual(open, {
+        id: lobby,
+        list_id: id,
+        list_name: 'Morning',
+        department_id: housekeeping,
+        department_name: 'Housekeeping',
+        day: yesterday,
+        text: 'Lobby',
+        note: 'Lamp is off',
+        version: 1,
+        by_name: 'user1',
+      });
+      assert.deepEqual((await day(yesterday)).meta!.problems, []);
+      // It can be older than the days that are still filled in.
+      await direct('update public.checklist_runs set work_date=$1 where work_date=$2', [
+        older,
+        yesterday,
+      ]);
+      await as(viewer);
+      assert.equal((await problems())[0].day, older);
+      await as(outsider);
+      assert.deepEqual(await problems(), []);
+    });
+
+    await t.test('staff mark it as solved; viewers and other departments cannot', async () => {
+      for (const user of [viewer, outsider]) {
+        await as(user);
+        assert.equal((await solve(id, older, lobby, true, 1)).error, 'ACCESS_DENIED');
+      }
+      await as(staffB);
+      assert.equal((await solve(unknown, older, lobby, true, 1)).error, 'ACCESS_DENIED');
+      assert.equal((await solve(id, older, lobby, true, 9)).error, 'VERSION_CONFLICT');
+      const solved = (await solve(id, older, lobby, true, 1)).data!;
+      // The report stays as it was.
+      assert.deepEqual(
+        [solved.state, solved.note, solved.by_name, solved.solved_by_name, solved.version],
+        ['issue', 'Lamp is off', 'user1', 'user2', 2],
+      );
+      assert.ok(solved.solved_at);
+      assert.deepEqual(await problems(), []);
+      assert.equal((await item(older, lobby)).solved_by_name, 'user2');
+    });
+
+    await t.test('repeating changes nothing, and it can be opened again', async () => {
+      await as(staffA);
+      const same = (await solve(id, older, lobby, true, 1)).data!;
+      assert.deepEqual([same.solved_by_name, same.version], ['user2', 2]);
+      assert.equal((await solve(id, older, lobby, false, 1)).error, 'VERSION_CONFLICT');
+      const open = (await solve(id, older, lobby, false, 2)).data!;
+      assert.deepEqual([open.solved_by_name, open.solved_at, open.version], ['', null, 3]);
+      assert.equal((await problems()).length, 1);
+    });
+
+    await t.test('only a problem can be solved, and wrong input is refused', async () => {
+      for (const args of [
+        [older, lifts, true, 1],
+        [older, unknown, true, 0],
+        ['2020-01-01', lobby, true, 0],
+      ])
+        assert.equal(
+          (await rpc('checklist_solve_problem', [hotel, id, ...args])).error,
+          'VERSION_CONFLICT',
+          JSON.stringify(args),
+        );
+      assert.equal((await solve(id, null, lobby, true, 3)).error, 'INVALID_INPUT');
+      assert.equal((await solve(id, older, null, true, 3)).error, 'INVALID_INPUT');
+      assert.equal((await solve(id, older, lobby, null, 3)).error, 'INVALID_INPUT');
+      assert.equal((await solve(id, older, lobby, true, null)).error, 'INVALID_INPUT');
+    });
+
+    await t.test('reporting it again or ticking it replaces the solution', async () => {
+      assert.ok((await solve(id, today, lifts, true, 1)).data!.solved_at);
+      // Repeating the report keeps the solution; another note is a new report.
+      assert.ok((await set(id, today, lifts, 'issue', 'Mirror', 2)).data!.solved_at);
+      const again = (await set(id, today, lifts, 'issue', 'Mirror fell', 2)).data!;
+      assert.deepEqual([again.solved_at, again.version], [null, 3]);
+      assert.ok((await solve(id, today, lifts, true, 3)).data!.solved_at);
+      assert.equal((await set(id, today, lifts, 'done', '', 4)).data!.solved_at, null);
+    });
+
+    await t.test('problems of an archived list stay, oldest first and at most 100', async () => {
+      await as(supervisor);
+      assert.ok((await act('archive', id, 1)).data);
+      assert.equal((await problems()).length, 1);
+      await direct(
+        `with run as (
+           insert into public.checklist_runs(list_id,hotel_id,department_id,work_date,name,items)
+           select id,hotel_id,department_id,$1::date-n,name,items from public.checklist_lists, generate_series(1,100) n returning id)
+         insert into public.checklist_entries(run_id,item_id,state,updated_by) select id,$2,'issue',$3 from run`,
+        [older, lobby, staffA],
+      );
+      await as(staffA);
+      const result = await day();
+      const shown = result.meta!.problems as Row[];
+      assert.equal(result.meta!.problem_count, 101);
+      assert.equal(shown.length, 100);
+      const days = shown.map((row) => String(row.day));
+      assert.deepEqual(days, [...days].sort());
+      assert.ok(!days.includes(older), 'the newest is left out');
+      assert.ok((await solve(id, older, lobby, true, 3)).data, 'also in an archived list');
+    });
+
+    await t.test('the audit log names the outcomes', async () => {
+      const rows = await direct<{ action: string; outcome: string }>(
+        "select distinct action,outcome from workstel_private.audit_events where action like 'checklist.problem.%' order by 1,2",
+      );
+      assert.deepEqual(
+        rows.map((row) => row.action + ' ' + row.outcome),
+        [
+          'checklist.problem.reopened success',
+          'checklist.problem.solved success',
+          'checklist.problem.write denied',
+        ],
+      );
+    });
+  } finally {
+    await db.close();
+  }
+});
+
+test('the rollback of open problems goes back to the functions before it', async () => {
+  const { db, as, save, day, set, solve, direct, yesterday } = await setup();
+  const functions = () =>
+    direct<{ name: string; body: string }>(
+      "select p.oid::regprocedure::text as name,prosrc as body from pg_proc p where proname like 'checklist\\_%' order by 1",
+    );
+  const columns = () =>
+    direct(
+      "select column_name from information_schema.columns where table_name='checklist_entries'",
+    );
+  try {
+    const rollback = await readFile('infra/rollback-checklist-problems.sql', 'utf8');
+    const migration = await readFile(
+      'supabase/migrations/202701020004_checklist_open_problems.sql',
+      'utf8',
+    );
+    await as(supervisor);
+    const id = String((await save({ name: 'Morning', items: [{ text: 'Lobby' }] })).data!.id);
+    await direct("update public.checklist_lists set created_at=created_at - interval '9 days'");
+    await as(staffA);
+    const [item] = (await day()).data![0].items as Row[];
+    await set(id, yesterday, item.id, 'issue', 'Lamp', 0);
+    await solve(id, yesterday, item.id, true, 1);
+    await db.exec('reset role');
+    await assert.rejects(db.exec(rollback), /solved/);
+    await db.exec('rollback');
+    await as(staffA);
+    await solve(id, yesterday, item.id, false, 2);
+    const newest = await functions();
+    await db.exec(rollback);
+    const before = await functions();
+
+    // The same functions as in a database that never had it.
+    const plain = new PGlite();
+    try {
+      await plain.exec(
+        `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique,raw_app_meta_data jsonb not null default '{}',raw_user_meta_data jsonb not null default '{}');create function auth.uid() returns uuid language sql stable as $$select null::uuid$$;`,
+      );
+      for (const file of (await readdir('supabase/migrations')).sort())
+        if (file < '202701020004')
+          await plain.exec(await readFile('supabase/migrations/' + file, 'utf8'));
+      assert.deepEqual(
+        before,
+        (
+          await plain.query(
+            "select p.oid::regprocedure::text as name,prosrc as body from pg_proc p where proname like 'checklist\\_%' order by 1",
+          )
+        ).rows,
+      );
+    } finally {
+      await plain.close();
+    }
+    assert.ok(!(await columns()).some((row) => String(row.column_name).startsWith('solved')));
+    // The report itself is still there, and the migration can be applied again.
+    await as(staffA);
+    assert.equal(((await day(yesterday)).data![0].items as Row[])[0].note, 'Lamp');
+    await db.exec('reset role');
+    await db.exec(migration);
+    assert.deepEqual(await functions(), newest);
+  } finally {
+    await db.close();
+  }
+});
+
 test('the rollback removes Daily Checklist and leaves the other modules', async () => {
   const { db, as, save, direct } = await setup();
   try {
@@ -397,6 +613,10 @@ test('the rollback removes Daily Checklist and leaves the other modules', async 
     await save({ name: 'Morning', items: [{ text: 'Lobby' }] });
     await db.exec('reset role');
     const rollback = await readFile('infra/rollback-daily-checklist.sql', 'utf8');
+    // The newer migration goes first.
+    await assert.rejects(db.exec(rollback), /rollback-checklist-problems/);
+    await db.exec('rollback');
+    await db.exec(await readFile('infra/rollback-checklist-problems.sql', 'utf8'));
     // Lists that hold work are only dropped on purpose.
     await assert.rejects(db.exec(rollback), /checklist/i);
     await db.exec('rollback');
@@ -414,8 +634,9 @@ test('the rollback removes Daily Checklist and leaves the other modules', async 
       )[0].n,
       0,
     );
-    // The migration can be applied again afterwards.
-    await db.exec(await readFile('supabase/migrations/202701020003_daily_checklist.sql', 'utf8'));
+    // The migrations can be applied again afterwards.
+    for (const file of ['202701020003_daily_checklist', '202701020004_checklist_open_problems'])
+      await db.exec(await readFile('supabase/migrations/' + file + '.sql', 'utf8'));
   } finally {
     await db.close();
   }

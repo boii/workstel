@@ -147,5 +147,6 @@ The owner asked for a daily checklist with only the first features, easy to use,
 - **Two fixed rules.** Staff fill in today and yesterday; older days are a record. A change of a list never changes an earlier day. Without these the history would mean nothing.
 - **The day changes at midnight.** Yesterday stays open, which also covers a night shift that ends in the morning.
 - **Who did it is visible.** The name and time of the last tick stand with the task, for the department only. See [contracts.md](contracts.md).
+- **A problem stays until it is solved.** The owner approved this after the first release, because a problem was out of sight the next day. Open problems of earlier days stand above the lists of today, and anyone who may tick can mark one as solved. The day it was reported on does not change.
 - **Room to grow.** Each day keeps its own copy of the tasks, and each tick has its own record, so a rule such as a required note, photos or approval can be added later without changing what is stored. Another department is one code in a migration.
 - **Not built:** photos, notifications, tasks for one person, approval, weekly or monthly lists, charts, export, and links to other modules. A pilot with one or two lists comes first.

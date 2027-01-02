@@ -12,6 +12,25 @@ export interface DayItem {
   version: number;
   byName: string;
   at: string | null;
+  /** Who marked the problem as solved, and when; the report itself stays as it was. */
+  solvedBy: string;
+  solvedAt: string | null;
+}
+
+/** A problem of an earlier day that nobody has solved. */
+export interface OpenProblem {
+  /** The item; the same item can have a problem on more than one day. */
+  id: string;
+  listId: string;
+  listName: string;
+  departmentId: string;
+  departmentName: string;
+  day: string;
+  text: string;
+  note: string;
+  version: number;
+  byName: string;
+  at: string;
 }
 
 /** A list as it stands on one hotel day. */
@@ -34,6 +53,9 @@ export interface ChecklistDay {
   day: string;
   archivedCount: number;
   lists: DayList[];
+  /** Only with today: the oldest open problems of earlier days, and how many there are in all. */
+  problems: OpenProblem[];
+  problemCount: number;
 }
 
 export interface DayQuery {
@@ -48,6 +70,14 @@ export interface ListInput {
   name: string;
   /** An item that stays in the list keeps its id; a new one has none. */
   items: { id?: string; text: string }[];
+}
+
+export interface ProblemChange {
+  listId: string;
+  day: string;
+  itemId: string;
+  solved: boolean;
+  version: number;
 }
 
 export interface ItemChange {

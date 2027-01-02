@@ -179,6 +179,7 @@ function validCalls(ids: Ids, today: string): Record<string, unknown[]> {
     checklist_get_day: [hotel, department, today, false],
     checklist_save_list: [hotel, department, null, ids.checklist, 1, 'archive'],
     checklist_set_item: [hotel, ids.checklist, today, ids.checklistItem, 'done', '', 0],
+    checklist_solve_problem: [hotel, ids.checklist, today, ids.checklistProblem, true, 1],
     documents_list: [hotel, department, 'all', null, '', null, 10],
     documents_save: [hotel, department, null, ids.document, 1, 'archive'],
     room_turnaround_room_save: [hotel, department, null, ids.room, 1, 'archive'],
@@ -522,7 +523,7 @@ test('every table and server function follows the access and audit rules', async
       newPerson: await create('casual_attendance_save_person', [...scope, person('Budi', today)]),
       checklist: await create('checklist_save_list', [
         ...scope,
-        { name: 'Morning', items: [{ text: 'Sweep the lobby' }] },
+        { name: 'Morning', items: [{ text: 'Sweep the lobby' }, { text: 'Wipe the lifts' }] },
       ]),
       document: await create('documents_save', [...scope, documentLink('SOP')]),
       room: await create('room_turnaround_room_save', [
@@ -547,7 +548,16 @@ test('every table and server function follows the access and audit rules', async
       ]),
     };
     const lists = (await rpc('checklist_get_day', scope)).data as { items: { id: string }[] }[];
-    ids.checklistItem = lists[0].items[0].id;
+    [ids.checklistItem, ids.checklistProblem] = lists[0].items.map((item) => item.id);
+    await rpc('checklist_set_item', [
+      hotel,
+      ids.checklist,
+      today,
+      ids.checklistProblem,
+      'issue',
+      'The mirror is broken',
+      0,
+    ]);
     ids.deal = await create('sales_deal_save', [hotel, deal(ids.salesAccount)]);
     await create('sales_activity_log', [
       hotel,
@@ -743,6 +753,7 @@ test('every table and server function follows the access and audit rules', async
         'bin_card_record_entry',
         'casual_attendance_mark',
         'checklist_set_item',
+        'checklist_solve_problem',
         'documents_save create',
         'documents_save update',
         'room_turnaround_task_update',

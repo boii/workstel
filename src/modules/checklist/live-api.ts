@@ -1,6 +1,6 @@
 import { ModuleRequestError, moduleRpc, uuidPattern } from '../../core/module-rpc';
 import type { ChecklistApi } from './api';
-import type { ChecklistDay, DayItem, DayList } from './types';
+import type { ChecklistDay, DayItem, DayList, OpenProblem } from './types';
 
 type Rpc = typeof moduleRpc;
 const invalid = () => new ModuleRequestError('INVALID_RESPONSE');
@@ -8,6 +8,8 @@ const isText = (value: unknown): value is string => typeof value === 'string';
 const isId = (value: unknown) => isText(value) && uuidPattern.test(value);
 const isDay = (value: unknown): value is string =>
   isText(value) && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const isTime = (value: unknown): value is string =>
+  isText(value) && !Number.isNaN(Date.parse(value));
 const isCount = (value: unknown) => Number.isInteger(value) && Number(value) >= 0;
 
 export function parseItem(data: unknown): DayItem {
@@ -21,7 +23,9 @@ export function parseItem(data: unknown): DayItem {
     !isText(raw.note) ||
     !isCount(raw.version) ||
     !isText(raw.by_name) ||
-    !(raw.at === null || (isText(raw.at) && !Number.isNaN(Date.parse(raw.at))))
+    !(raw.at === null || isTime(raw.at)) ||
+    !isText(raw.solved_by_name) ||
+    !(raw.solved_at === null || isTime(raw.solved_at))
   )
     throw invalid();
   return {
@@ -33,6 +37,34 @@ export function parseItem(data: unknown): DayItem {
     version: Number(raw.version),
     byName: raw.by_name,
     at: raw.at as string | null,
+    solvedBy: raw.solved_by_name,
+    solvedAt: raw.solved_at as string | null,
+  };
+}
+
+function parseProblem(data: unknown): OpenProblem {
+  const raw = data as Record<string, unknown> | null;
+  if (
+    !raw ||
+    !['id', 'list_id', 'department_id'].every((key) => isId(raw[key])) ||
+    !['list_name', 'department_name', 'text', 'note', 'by_name'].every((key) => isText(raw[key])) ||
+    !isDay(raw.day) ||
+    !isCount(raw.version) ||
+    !isTime(raw.at)
+  )
+    throw invalid();
+  return {
+    id: String(raw.id),
+    listId: String(raw.list_id),
+    listName: String(raw.list_name),
+    departmentId: String(raw.department_id),
+    departmentName: String(raw.department_name),
+    day: raw.day,
+    text: String(raw.text),
+    note: String(raw.note),
+    version: Number(raw.version),
+    byName: String(raw.by_name),
+    at: raw.at,
   };
 }
 
@@ -43,10 +75,13 @@ export function parseDay(
 ): ChecklistDay {
   if (!Array.isArray(data) || data.length > 200) throw invalid();
   if (!meta || !isDay(meta.today) || !isDay(meta.day) || !isCount(meta.archived)) throw invalid();
+  if (!Array.isArray(meta.problems) || !isCount(meta.problem_count)) throw invalid();
   return {
     today: meta.today,
     day: meta.day,
     archivedCount: Number(meta.archived),
+    problems: meta.problems.map(parseProblem),
+    problemCount: Number(meta.problem_count),
     lists: data.map((raw: Record<string, unknown>): DayList => {
       if (
         !raw ||
@@ -117,6 +152,17 @@ export function createLiveChecklistApi(rpc: Rpc = moduleRpc): ChecklistApi {
         p_item_id: change.itemId,
         p_state: change.state,
         p_note: change.note.trim(),
+        p_expected_version: change.version,
+      });
+      return parseItem(result.data);
+    },
+    async solveProblem(hotelId, change) {
+      const result = await rpc('checklist_solve_problem', {
+        p_hotel_id: hotelId,
+        p_list_id: change.listId,
+        p_day: change.day,
+        p_item_id: change.itemId,
+        p_solved: change.solved,
         p_expected_version: change.version,
       });
       return parseItem(result.data);

@@ -65,10 +65,10 @@ export function toggled(item: Pick<DayItem, 'state' | 'note'>): { state: ItemSta
   return item.note ? { state: 'issue', note: item.note } : { state: 'open', note: '' };
 }
 
-export function progress(items: Pick<DayItem, 'state'>[]) {
+export function progress(items: Pick<DayItem, 'state' | 'solvedAt'>[]) {
   return {
     total: items.length,
     done: items.filter((item) => item.state === 'done').length,
-    issues: items.filter((item) => item.state === 'issue').length,
+    issues: items.filter((item) => item.state === 'issue' && !item.solvedAt).length,
   };
 }

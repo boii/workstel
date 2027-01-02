@@ -741,3 +741,12 @@ Migration `202701020003_daily_checklist.sql` adds the `checklist` module for Hou
 - **Check after applying it:** the ledger holds `202701020003` once, `authenticated` can run the three functions and `anon` cannot, `module_access` has the same number of rows as before, and a call without a sign-in is refused.
 - **Check after the frontend:** a developer gives someone Daily Checklist as Supervisor in Housekeeping. That person adds a list, ticks a task and sees their name with it.
 - **Rollback:** redeploy the earlier frontend (Pages deployment `ce4fbca7`). That alone hides the module, and the tables can stay. To remove them too, run `infra/rollback-daily-checklist.sql`. It stops when there are lists, because their records would be lost. The migration can be applied again afterwards (tested in `supabase/tests/checklist.test.ts`).
+
+## Open problems in Daily Checklist — not released yet
+
+Migration `202701020004_checklist_open_problems.sql` adds two columns, a check and an index to `checklist_entries`, replaces `checklist_day_items`, `checklist_get_day` and `checklist_set_item`, and adds `checklist_solve_problem`. It changes no stored record and no access. The frontend also says when signing out did not reach the server, and returns the focus to the control that opened a dialog. The lock file holds newer development tools, so run `npm ci` before the build.
+
+- **Order:** the migration first, then the frontend. The older frontend ignores the added fields. In the other order Daily Checklist shows an error until the migration is there.
+- **Check after applying it:** the ledger holds `202701020004` once, `authenticated` can run the four functions and `anon` cannot, `checklist_lists` and `checklist_entries` have the same number of rows as before, and a call without a sign-in is refused.
+- **Check after the frontend:** a problem reported yesterday stands above the lists of today, and is gone after "Mark as solved".
+- **Rollback:** redeploy the earlier frontend (Pages deployment `e56bd664`). That alone is enough, and the columns can stay. To remove them too, run `infra/rollback-checklist-problems.sql`. It stops when a problem is marked as solved, because that would be lost. The migration can be applied again afterwards (tested in `supabase/tests/checklist.test.ts`). Run it before `infra/rollback-daily-checklist.sql` when that is needed too.

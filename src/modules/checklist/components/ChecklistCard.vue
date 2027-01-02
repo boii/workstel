@@ -39,17 +39,24 @@ const summary = computed(() =>
 );
 const filledInBy = (item: DayItem) =>
   [item.byName, item.at ? formatTime(item.at, props.day) : ''].filter(Boolean).join(' · ');
+const solvedBy = (item: DayItem) =>
+  [messages.value.solvedBy.replace('{name}', item.solvedBy), formatTime(item.solvedAt!, props.day)]
+    .filter(Boolean)
+    .join(' · ');
+const shownState = (item: DayItem) => (item.solvedAt ? 'solved' : item.state);
 const stateIcon = {
   done: 'mdi-check-circle',
+  solved: 'mdi-alert-circle-check-outline',
   issue: 'mdi-alert-circle-outline',
   open: 'mdi-circle-outline',
 };
 const stateLabel = (item: DayItem) =>
-  item.state === 'done'
-    ? messages.value.done
-    : item.state === 'issue'
-      ? messages.value.attention
-      : messages.value.notDone;
+  ({
+    done: messages.value.done,
+    solved: messages.value.solved,
+    issue: messages.value.attention,
+    open: messages.value.notDone,
+  })[shownState(item)];
 </script>
 <template>
   <li
@@ -134,8 +141,8 @@ const stateLabel = (item: DayItem) =>
           <v-icon
             v-else
             class="checklist-state"
-            :class="'checklist-state--' + item.state"
-            :icon="stateIcon[item.state]"
+            :class="'checklist-state--' + shownState(item)"
+            :icon="stateIcon[shownState(item)]"
             size="var(--workstel-icon-lg)"
             role="img"
             aria-hidden="false"
@@ -150,8 +157,9 @@ const stateLabel = (item: DayItem) =>
             >
               <span
                 v-if="item.state === 'issue'"
-                class="list-row-chip checklist-chip--issue"
-                >{{ messages.attention }}</span
+                class="list-row-chip"
+                :class="item.solvedAt ? 'checklist-chip--complete' : 'checklist-chip--issue'"
+                >{{ item.solvedAt ? messages.solved : messages.attention }}</span
               >
               <span
                 v-if="item.note"
@@ -159,6 +167,7 @@ const stateLabel = (item: DayItem) =>
                 >{{ item.note }}</span
               >
               <small v-if="filledInBy(item)">{{ filledInBy(item) }}</small>
+              <small v-if="item.solvedAt">{{ solvedBy(item) }}</small>
               <small v-if="!item.listed && !past">{{ messages.noLongerListed }}</small>
             </span>
           </span>

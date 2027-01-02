@@ -1,13 +1,13 @@
 import { ModuleRequestError } from '../../core/module-rpc';
 import type { ChecklistApi } from './api';
-import type { DayItem, DayList, ListInput } from './types';
+import type { DayItem, DayList, ListInput, OpenProblem } from './types';
 import { addDays, canFillIn, hotelToday } from './validation';
 
 export const demoHotelId = 'demo-hotel';
 export const demoDepartments = [{ id: 'housekeeping', name: 'Housekeeping' }];
 
 type Item = Pick<DayItem, 'id' | 'text'>;
-type Entry = Pick<DayItem, 'state' | 'note' | 'version' | 'byName' | 'at'>;
+type Entry = Omit<DayItem, 'id' | 'text' | 'listed'>;
 interface StoredList extends Pick<DayList, 'id' | 'departmentId' | 'name' | 'status' | 'version'> {
   items: Item[];
   since: string;
@@ -17,7 +17,15 @@ interface Run {
   items: Item[];
   entries: Map<string, Entry>;
 }
-const untouched: Entry = { state: 'open', note: '', version: 0, byName: '', at: null };
+const unsolved = { solvedBy: '', solvedAt: null };
+const untouched: Entry = {
+  state: 'open',
+  note: '',
+  version: 0,
+  byName: '',
+  at: null,
+  ...unsolved,
+};
 
 /** In-memory demo data that mirrors the server rules; it resets on reload. */
 export function createDemoChecklistApi(): ChecklistApi {
@@ -64,6 +72,7 @@ export function createDemoChecklistApi(): ChecklistApi {
           version: 1,
           byName: by,
           at: new Date(day + 'T' + time + ':00+07:00').toISOString(),
+          ...unsolved,
         });
     });
   };
@@ -92,7 +101,11 @@ export function createDemoChecklistApi(): ChecklistApi {
     ['Count the clean bed linen', 'Count the clean towels', 'Restock the room trolleys'],
     [
       [10, 15, 20].map((minute, item) => ({ item, by: 'Dewi', time: '08:' + minute })),
-      [10, 20].map((minute, item) => ({ item, by: 'Dewi', time: '08:' + minute })),
+      [
+        { item: 0, by: 'Dewi', time: '08:10' },
+        { item: 1, by: 'Dewi', time: '08:20' },
+        { item: 2, by: 'Dewi', time: '08:30', problem: 'Trolley 3 has a broken wheel' },
+      ],
     ],
   );
   sample(
@@ -100,6 +113,32 @@ export function createDemoChecklistApi(): ChecklistApi {
     ['Lock the linen room', 'Return the master keys', 'Write down the unfinished rooms'],
     [],
   );
+
+  const departmentName = (id: string) => demoDepartments.find((d) => d.id === id)!.name;
+  /** The open problems of the days before today, oldest first. */
+  const openProblems = (today: string): OpenProblem[] =>
+    [...runs]
+      .flatMap(([key, run]) => {
+        const [listId, day] = key.split(' ');
+        const { departmentId } = find(listId);
+        return run.items.flatMap((item) => {
+          const entry = run.entries.get(item.id);
+          if (day >= today || entry?.state !== 'issue' || entry.solvedAt) return [];
+          return {
+            ...item,
+            listId,
+            listName: run.name,
+            departmentId,
+            departmentName: departmentName(departmentId),
+            day,
+            note: entry.note,
+            version: entry.version,
+            byName: entry.byName,
+            at: entry.at!,
+          };
+        });
+      })
+      .sort((a, b) => a.at.localeCompare(b.at));
 
   return {
     async getDay(query) {
@@ -111,9 +150,12 @@ export function createDemoChecklistApi(): ChecklistApi {
           ? list.status === 'active' || query.includeArchived
           : runs.has(runKey(list.id, day)) || (list.status === 'active' && list.since <= day),
       );
+      const problems = day === today ? openProblems(today) : [];
       return {
         today,
         day,
+        problems,
+        problemCount: problems.length,
         archivedCount: lists.filter((list) => list.status === 'archived').length,
         lists: shown.map((list) => {
           const run = runs.get(runKey(list.id, day));
@@ -122,7 +164,7 @@ export function createDemoChecklistApi(): ChecklistApi {
             id: list.id,
             hotelId: demoHotelId,
             departmentId: list.departmentId,
-            departmentName: demoDepartments.find((d) => d.id === list.departmentId)!.name,
+            departmentName: departmentName(list.departmentId),
             name: run?.name ?? list.name,
             status: list.status,
             version: list.version,
@@ -188,6 +230,25 @@ export function createDemoChecklistApi(): ChecklistApi {
           version: entry.version + 1,
           byName: open ? '' : 'Demo Admin',
           at: open ? null : new Date().toISOString(),
+          ...unsolved,
+        });
+      }
+      return view(item, run, list);
+    },
+    async solveProblem(_hotelId, change) {
+      const list = find(change.listId);
+      const run = runs.get(runKey(list.id, change.day));
+      const item = run?.items.find((entry) => entry.id === change.itemId);
+      const entry = run?.entries.get(change.itemId);
+      if (!item || entry?.state !== 'issue') throw new ModuleRequestError('VERSION_CONFLICT');
+      if (!!entry.solvedAt !== change.solved) {
+        if (entry.version !== change.version) throw new ModuleRequestError('VERSION_CONFLICT');
+        run!.entries.set(item.id, {
+          ...entry,
+          version: entry.version + 1,
+          ...(change.solved
+            ? { solvedBy: 'Demo Admin', solvedAt: new Date().toISOString() }
+            : unsolved),
         });
       }
       return view(item, run, list);

@@ -12,6 +12,8 @@
 - [x] A colleague who ticks the same task keeps the first name.
 - [x] Reads, writes and denials are audited under `checklist.*`, without notes.
 - [x] A changed text under the ID of an existing task is refused (`INVALID_INPUT`).
+- [x] A problem of an earlier day stays listed until someone with write access marks it as solved, also when its list is archived. A Viewer and another department cannot do that; a stale version is refused, repeating it is safe, and it can be undone. Who reported it stays visible.
+- [x] The rollback of the open problems stops when a problem is marked as solved, and the older rollback stops while the newer migration is there.
 - [x] The rollback stops when there are lists, and the migration can be applied again after it.
 - [x] Response parsers reject malformed rows, foreign hotel rows and unknown states (`checklist.test.ts`).
 - [x] Demo mode uses in-memory sample data with the same rules.
@@ -25,6 +27,11 @@
 - [ ] A Housekeeping Supervisor adds the first one or two lists.
 - [ ] Signed-in check on the live server: two people tick the same list, a Viewer sees it without boxes, and the next day starts empty.
 - [ ] Check on a real phone and in Safari.
+
+Open problems:
+
+- [ ] Operator applies `202701020004_checklist_open_problems.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
+- [ ] Signed-in check on the live server: a problem reported today is listed tomorrow, and disappears for a colleague after "Mark as solved".
 
 ## Not implemented
 

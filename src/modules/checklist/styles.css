@@ -19,6 +19,16 @@
 .checklist-day-text span {
   color: var(--workstel-text-secondary);
 }
+.checklist-problems {
+  margin-bottom: var(--workstel-space-4);
+}
+.checklist-problems .checklist-summary {
+  width: 100%;
+  padding-inline-end: var(--workstel-space-4);
+}
+.checklist-problems .checklist-items {
+  border-top: 1px solid var(--workstel-border);
+}
 .checklist-card + .checklist-card {
   border-top: 1px solid var(--workstel-border);
 }
@@ -141,7 +151,8 @@ label.checklist-line {
 .checklist-state {
   margin-block: calc((var(--workstel-touch-target) - var(--workstel-icon-lg)) / 2);
 }
-.checklist-state--done {
+.checklist-state--done,
+.checklist-state--solved {
   color: var(--workstel-success-text);
 }
 .checklist-state--issue {
@@ -166,6 +177,25 @@ label.checklist-line {
   margin-block: var(--workstel-space-0_5);
   color: var(--workstel-text-secondary);
 }
+/* The text is in line with the title above it. On a narrow page the button goes under it. */
+.checklist-problem {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--workstel-space-3);
+  padding-inline: calc(var(--workstel-space-4) + var(--workstel-icon-lg) + var(--workstel-space-3))
+    var(--workstel-space-4);
+}
+.checklist-problem .checklist-text {
+  flex: 1 1 260px;
+}
+.checklist-solve {
+  margin-block: var(--workstel-space-1) var(--workstel-space-2);
+}
+.checklist-more {
+  padding-block: var(--workstel-space-2_5);
+  font-size: var(--workstel-font-sm);
+  color: var(--workstel-text-secondary);
+}
 @media (prefers-reduced-motion: reduce) {
   .checklist-chevron,
   .checklist-progress span {
@@ -186,6 +216,12 @@ label.checklist-line {
   }
   .checklist-chips:not(:has(> *)) {
     display: none;
+  }
+  .checklist-problem {
+    padding-inline: calc(
+        var(--workstel-space-3) + var(--workstel-icon-lg) + var(--workstel-space-2)
+      )
+      var(--workstel-space-3);
   }
 }
 @media (max-width: 680px) {
