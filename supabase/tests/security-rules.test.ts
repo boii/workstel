@@ -176,7 +176,9 @@ function validCalls(ids: Ids, today: string): Record<string, unknown[]> {
     casual_attendance_self_mark: ['check_in', null],
     casual_attendance_self_status: [],
     casual_attendance_settings: [hotel, department],
+    checklist_check_item: [hotel, ids.checklist, today, ids.checklistDone, 'checked', '', 1],
     checklist_get_day: [hotel, department, today, false],
+    checklist_item_history: [hotel, ids.checklist, today, ids.checklistDone],
     checklist_save_list: [hotel, department, null, ids.checklist, 1, 'archive'],
     checklist_set_item: [hotel, ids.checklist, today, ids.checklistItem, 'done', '', 0],
     checklist_solve_problem: [hotel, ids.checklist, today, ids.checklistProblem, true, 1],
@@ -523,7 +525,7 @@ test('every table and server function follows the access and audit rules', async
       newPerson: await create('casual_attendance_save_person', [...scope, person('Budi', today)]),
       checklist: await create('checklist_save_list', [
         ...scope,
-        { name: 'Morning', items: [{ text: 'Sweep the lobby' }, { text: 'Wipe the lifts' }] },
+        { name: 'Morning', items: [{ text: 'Sweep' }, { text: 'Wipe' }, { text: 'Water' }] },
       ]),
       document: await create('documents_save', [...scope, documentLink('SOP')]),
       room: await create('room_turnaround_room_save', [
@@ -548,7 +550,9 @@ test('every table and server function follows the access and audit rules', async
       ]),
     };
     const lists = (await rpc('checklist_get_day', scope)).data as { items: { id: string }[] }[];
-    [ids.checklistItem, ids.checklistProblem] = lists[0].items.map((item) => item.id);
+    [ids.checklistItem, ids.checklistProblem, ids.checklistDone] = lists[0].items.map(
+      (item) => item.id,
+    );
     await rpc('checklist_set_item', [
       hotel,
       ids.checklist,
@@ -558,6 +562,22 @@ test('every table and server function follows the access and audit rules', async
       'The mirror is broken',
       0,
     ]);
+    await rpc('checklist_set_item', [
+      hotel,
+      ids.checklist,
+      today,
+      ids.checklistDone,
+      'done',
+      '',
+      0,
+    ]);
+    // Done by a third person, because nobody checks their own work.
+    await db.exec('reset role');
+    await db.query(
+      'update public.checklist_entries set done_by=$1,updated_by=$1 where item_id=$2',
+      [users.paused, ids.checklistDone],
+    );
+    await as(users.manager);
     ids.deal = await create('sales_deal_save', [hotel, deal(ids.salesAccount)]);
     await create('sales_activity_log', [
       hotel,
@@ -752,6 +772,7 @@ test('every table and server function follows the access and audit rules', async
         'ac_care_work_set',
         'bin_card_record_entry',
         'casual_attendance_mark',
+        'checklist_check_item',
         'checklist_set_item',
         'checklist_solve_problem',
         'documents_save create',

@@ -1,12 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import {
-  formatTime,
-  problemCount,
-  useChecklistMessages,
-} from '../composables/useChecklistMessages';
+import { factLine, problemCount, useChecklistMessages } from '../composables/useChecklistMessages';
 import type { DayItem, DayList } from '../types';
-import { asksFirst, progress } from '../validation';
+import { progress, tickStays } from '../validation';
 
 /** One list on one day: a line that opens in place to show its items. */
 const props = defineProps<{
@@ -23,7 +19,8 @@ const props = defineProps<{
 const open = defineModel<boolean>('open', { required: true });
 const emit = defineEmits<{
   toggle: [item: DayItem];
-  untick: [item: DayItem];
+  /** Shows what was recorded for the task, and what can be done with work that stays ticked. */
+  details: [item: DayItem];
   report: [item: DayItem];
 }>();
 const messages = useChecklistMessages();
@@ -37,21 +34,29 @@ const summary = computed(() =>
           .replace('{done}', String(count.value.done))
           .replace('{total}', String(count.value.total))
       : '',
+    count.value.checked
+      ? messages.value.progressChecked.replace('{count}', String(count.value.checked))
+      : '',
   ]
     .filter(Boolean)
     .join(' · '),
 );
-const filledInBy = (item: DayItem) =>
-  [item.byName, item.at ? formatTime(item.at, props.day) : ''].filter(Boolean).join(' · ');
-const solvedBy = (item: DayItem) =>
-  [messages.value.solvedBy.replace('{name}', item.solvedBy), formatTime(item.solvedAt!, props.day)]
-    .filter(Boolean)
-    .join(' · ');
-/** Keeps the box ticked while the page asks; a tap on the words arrives here as well. */
+/** Who did what with the task and when, one line for each. */
+function facts(item: DayItem) {
+  const line = (label: string, name: string, at: string | null) =>
+    at ? factLine(label, name, at, props.day) : '';
+  return [
+    line(item.state === 'done' ? messages.value.done : '', item.byName, item.at),
+    line(messages.value.checked, item.checkedBy, item.checkedAt),
+    line(messages.value.solved, item.solvedBy, item.solvedAt),
+    line('', item.redoBy, item.redoAt),
+  ].filter(Boolean);
+}
+/** Keeps the box ticked while the page shows the choices; a tap on the words arrives here as well. */
 function pressBox(event: Event, item: DayItem) {
-  if (!asksFirst(item)) return;
+  if (!tickStays(item)) return;
   event.preventDefault();
-  if (!props.busy.has(item.id)) emit('untick', item);
+  if (!props.busy.has(item.id)) emit('details', item);
 }
 const shownState = (item: DayItem) => (item.solvedAt ? 'solved' : item.state);
 const stateIcon = {
@@ -102,6 +107,11 @@ const stateLabel = (item: DayItem) =>
             v-if="count.issues"
             class="list-row-chip checklist-chip--issue"
             >{{ problemCount(messages, count.issues) }}</span
+          >
+          <span
+            v-if="count.redo"
+            class="list-row-chip checklist-chip--issue"
+            >{{ messages.redoCount.replace('{count}', String(count.redo)) }}</span
           >
           <span
             v-if="complete"
@@ -161,26 +171,6 @@ const stateLabel = (item: DayItem) =>
           />
           <span class="checklist-text">
             <span class="checklist-task">{{ item.text }}</span>
-            <!-- Reading or selecting these must not tick the task. -->
-            <span
-              class="checklist-details"
-              @click.prevent
-            >
-              <span
-                v-if="item.state === 'issue'"
-                class="list-row-chip"
-                :class="item.solvedAt ? 'checklist-chip--complete' : 'checklist-chip--issue'"
-                >{{ item.solvedAt ? messages.solved : messages.attention }}</span
-              >
-              <span
-                v-if="item.note"
-                class="checklist-note"
-                >{{ item.note }}</span
-              >
-              <small v-if="filledInBy(item)">{{ filledInBy(item) }}</small>
-              <small v-if="item.solvedAt">{{ solvedBy(item) }}</small>
-              <small v-if="!item.listed && !past">{{ messages.noLongerListed }}</small>
-            </span>
           </span>
         </component>
         <v-btn
@@ -197,6 +187,47 @@ const stateLabel = (item: DayItem) =>
           :title="item.state === 'issue' ? messages.editProblem : messages.reportProblem"
           @click="emit('report', item)"
         />
+        <!-- Outside the label: reading or selecting these must not tick the task. -->
+        <div
+          v-if="item.version || !item.listed"
+          class="checklist-details"
+        >
+          <span
+            v-if="item.redoAt"
+            class="list-row-chip checklist-chip--issue"
+            >{{ messages.redo }}</span
+          >
+          <span
+            v-if="item.state === 'issue'"
+            class="list-row-chip"
+            :class="item.solvedAt ? 'checklist-chip--complete' : 'checklist-chip--issue'"
+            >{{ item.solvedAt ? messages.solved : messages.attention }}</span
+          >
+          <span
+            v-if="item.redoNote || item.note"
+            class="checklist-note"
+            >{{ item.redoNote || item.note }}</span
+          >
+          <button
+            v-if="item.version"
+            type="button"
+            class="checklist-facts"
+            :title="messages.history"
+            @click="emit('details', item)"
+          >
+            <span
+              v-if="facts(item).length"
+              class="checklist-facts-lines"
+              ><span
+                v-for="fact in facts(item)"
+                :key="fact"
+                >{{ fact }}</span
+              ></span
+            >
+            <span class="checklist-facts-more">{{ messages.history }}</span>
+          </button>
+          <small v-if="!item.listed && !past">{{ messages.noLongerListed }}</small>
+        </div>
       </li>
     </ul>
   </li>

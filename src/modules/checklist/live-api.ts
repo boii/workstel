@@ -1,6 +1,7 @@
 import { ModuleRequestError, moduleRpc, uuidPattern } from '../../core/module-rpc';
 import type { ChecklistApi } from './api';
-import type { ChecklistDay, DayItem, DayList, OpenProblem } from './types';
+import { historyActions } from './types';
+import type { ChecklistDay, DayItem, DayList, HistoryEntry, OpenProblem } from './types';
 
 type Rpc = typeof moduleRpc;
 const invalid = () => new ModuleRequestError('INVALID_RESPONSE');
@@ -26,7 +27,13 @@ export function parseItem(data: unknown): DayItem {
     typeof raw.mine !== 'boolean' ||
     !(raw.at === null || isTime(raw.at)) ||
     !isText(raw.solved_by_name) ||
-    !(raw.solved_at === null || isTime(raw.solved_at))
+    !(raw.solved_at === null || isTime(raw.solved_at)) ||
+    !isText(raw.checked_by_name) ||
+    !(raw.checked_at === null || isTime(raw.checked_at)) ||
+    typeof raw.checked_by_me !== 'boolean' ||
+    !isText(raw.redo_by_name) ||
+    !(raw.redo_at === null || isTime(raw.redo_at)) ||
+    !isText(raw.redo_note)
   )
     throw invalid();
   return {
@@ -41,7 +48,30 @@ export function parseItem(data: unknown): DayItem {
     at: raw.at as string | null,
     solvedBy: raw.solved_by_name,
     solvedAt: raw.solved_at as string | null,
+    checkedBy: raw.checked_by_name,
+    checkedAt: raw.checked_at as string | null,
+    checkedByMe: raw.checked_by_me,
+    redoBy: raw.redo_by_name,
+    redoAt: raw.redo_at as string | null,
+    redoNote: raw.redo_note,
   };
+}
+
+export function parseHistory(data: unknown): HistoryEntry[] {
+  if (!Array.isArray(data)) throw invalid();
+  return data.map((raw: Record<string, unknown> | null) => {
+    const action = historyActions.find((entry) => entry === raw?.action);
+    if (
+      !raw ||
+      !action ||
+      !isCount(raw.id) ||
+      !isText(raw.note) ||
+      !isText(raw.by_name) ||
+      !isTime(raw.at)
+    )
+      throw invalid();
+    return { id: Number(raw.id), action, note: raw.note, byName: raw.by_name, at: raw.at };
+  });
 }
 
 function parseProblem(data: unknown): OpenProblem {
@@ -157,6 +187,26 @@ export function createLiveChecklistApi(rpc: Rpc = moduleRpc): ChecklistApi {
         p_expected_version: change.version,
       });
       return parseItem(result.data);
+    },
+    async checkItem(hotelId, change) {
+      const result = await rpc('checklist_check_item', {
+        p_hotel_id: hotelId,
+        p_list_id: change.listId,
+        p_day: change.day,
+        p_item_id: change.itemId,
+        p_action: change.action,
+        p_note: change.note.trim(),
+        p_expected_version: change.version,
+      });
+      return parseItem(result.data);
+    },
+    async itemHistory(hotelId, { listId, day, itemId }, signal) {
+      const result = await rpc(
+        'checklist_item_history',
+        { p_hotel_id: hotelId, p_list_id: listId, p_day: day, p_item_id: itemId },
+        signal,
+      );
+      return parseHistory(result.data);
     },
     async solveProblem(hotelId, change) {
       const result = await rpc('checklist_solve_problem', {

@@ -3,30 +3,43 @@ import { computed, ref, watch } from 'vue';
 import { dialogWidth } from '../../../shared/dialog-widths';
 import ModuleDialog from '../../../shared/module-dialog.vue';
 import { errorMessage, useChecklistMessages } from '../composables/useChecklistMessages';
-import type { DayItem, ItemState } from '../types';
+import type { DayItem } from '../types';
 import { noteLength } from '../validation';
 
+type NoteAction = 'issue' | 'redo' | 'open';
+
+/** The note with a problem, or with the request to do the work again. */
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{
   item: DayItem | null;
-  save: (state: ItemState, note: string) => Promise<void>;
+  /** Asks for the work again instead of reporting a problem. */
+  redo: boolean;
+  save: (action: NoteAction, note: string) => Promise<void>;
 }>();
 const messages = useChecklistMessages();
 const note = ref('');
-const saving = ref<ItemState | null>(null);
+const saving = ref<NoteAction | null>(null);
 const failure = ref('');
-const reported = computed(() => props.item?.state === 'issue');
+const reported = computed(() => !props.redo && props.item?.state === 'issue');
+const before = computed(() => (props.redo ? '' : (props.item?.note ?? '')));
+const title = computed(() =>
+  props.redo
+    ? messages.value.redo
+    : reported.value
+      ? messages.value.editProblem
+      : messages.value.reportProblem,
+);
 watch(open, (value) => {
   if (!value) return;
-  note.value = props.item?.note ?? '';
+  note.value = before.value;
   failure.value = '';
 });
-async function submit(state: ItemState) {
+async function submit(action: NoteAction) {
   if (saving.value) return;
-  saving.value = state;
+  saving.value = action;
   failure.value = '';
   try {
-    await props.save(state, state === 'issue' ? note.value.trim() : '');
+    await props.save(action, action === 'open' ? '' : note.value.trim());
     open.value = false;
   } catch (error) {
     failure.value = errorMessage(messages.value, error);
@@ -38,15 +51,15 @@ async function submit(state: ItemState) {
 <template>
   <ModuleDialog
     v-model="open"
-    :title="reported ? messages.editProblem : messages.reportProblem"
+    :title="title"
     :subtitle="item?.text"
     :width="dialogWidth.md"
     :busy="!!saving"
-    :dirty="note !== (item?.note ?? '')"
+    :dirty="note !== before"
   >
     <v-form
-      id="checklist-problem-form"
-      @submit.prevent="submit('issue')"
+      id="checklist-note-form"
+      @submit.prevent="submit(redo ? 'redo' : 'issue')"
     >
       <v-alert
         v-if="failure"
@@ -64,8 +77,8 @@ async function submit(state: ItemState) {
         id="checklist-note"
         v-model="note"
         :disabled="!!saving"
-        :placeholder="messages.notesPlaceholder"
-        :hint="messages.notesHint"
+        :placeholder="redo ? messages.redoPlaceholder : messages.notesPlaceholder"
+        :hint="redo ? messages.redoHint : messages.notesHint"
         persistent-hint
         rows="3"
         auto-grow
@@ -92,10 +105,10 @@ async function submit(state: ItemState) {
       ><v-btn
         color="primary"
         type="submit"
-        form="checklist-problem-form"
+        form="checklist-note-form"
         :disabled="saving === 'open'"
-        :loading="saving === 'issue'"
-        >{{ messages.saveProblem }}</v-btn
+        :loading="!!saving && saving !== 'open'"
+        >{{ redo ? messages.askRedo : messages.saveProblem }}</v-btn
       >
     </template>
   </ModuleDialog>

@@ -33,7 +33,7 @@ The only approved access to another module's data or to profile fields (MOD-11, 
 
 - **Source:** the platform profile (`workstel_private.user_profiles`).
 - **Consumer:** Daily Checklist.
-- **Purpose:** show who ticked a task, reported a problem or marked it as solved, so colleagues know whom to ask.
-- **Allowed:** `checklist_get_day`, `checklist_set_item` and `checklist_solve_problem` add `by_name` and `solved_by_name` through `workstel_private.staff_display_name(user)` (migrations `202701020003_daily_checklist` and `202701020004_checklist_open_problems`). Next to the name, `mine` says whether it is the reader's own (`202701020005_checklist_own_ticks`).
+- **Purpose:** show who ticked or checked a task, asked for it again, reported a problem or marked it as solved, so colleagues know whom to ask.
+- **Allowed:** `checklist_get_day`, `checklist_set_item`, `checklist_check_item` and `checklist_solve_problem` add `by_name`, `solved_by_name`, `checked_by_name` and `redo_by_name`, and `checklist_item_history` adds `by_name`, through `workstel_private.staff_display_name(user)` (migrations `202701020003_daily_checklist`, `202701020004_checklist_open_problems` and `202701020006_checklist_checks`). Next to the name, `mine` says whether it is the reader's own (`202701020005_checklist_own_ticks`), and `checked_by_me` does so for a check.
 - **Data:** the display name only, or the part of the email before @ when none is set; never the job title, extension, locale or user ID.
 - **Permission:** the Daily Checklist read grant for the list's hotel and department.

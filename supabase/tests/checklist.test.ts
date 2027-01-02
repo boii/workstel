@@ -91,12 +91,25 @@ async function setup() {
     solved: boolean | null,
     version: number | null,
   ) => rpc('checklist_solve_problem', [hotel, list, date, item, solved, version]);
+  const check = (
+    list: string,
+    date: string | null,
+    item: unknown,
+    action: string | null,
+    note: string | null,
+    version: number | null,
+  ) => rpc('checklist_check_item', [hotel, list, date, item, action, note, version]);
+  // Oldest first, as "action by: note".
+  const history = async (list: string, date: string, item: unknown) =>
+    (await rpc('checklist_item_history', [hotel, list, date, item]))
+      .data!.map((row) => row.action + ' ' + row.by_name + (row.note ? ': ' + row.note : ''))
+      .reverse();
   const dates = (
     await direct<{ today: string; yesterday: string; older: string; tomorrow: string }>(
       `select d::text as today,(d-1)::text as yesterday,(d-2)::text as older,(d+1)::text as tomorrow from workstel_private.checklist_today() d`,
     )
   )[0];
-  return { db, as, direct, rpc, day, save, act, set, solve, ...dates };
+  return { db, as, direct, rpc, day, save, act, set, solve, check, history, ...dates };
 }
 
 test('Daily Checklist lists are kept by supervisors and read by their department', async (t) => {
@@ -300,6 +313,7 @@ test('Daily Checklist days record who did what and never change afterwards', asy
       const noted = (await set(id, today, toilets, 'issue', ' Tap leaks ', 1)).data!;
       assert.equal(noted.note, 'Tap leaks');
       assert.equal((await set(id, today, toilets, 'done', 'Tap leaks', 2)).data!.note, 'Tap leaks');
+      await as(staffA);
       const open = (await set(id, today, lobby, 'open', '', 1)).data!;
       assert.deepEqual(
         [open.state, open.by_name, open.mine, open.at, open.version],
@@ -557,12 +571,306 @@ test('a problem stays open until somebody marks it as solved', async (t) => {
   }
 });
 
+test('a tick stays, is checked by a colleague, and every change is in the history', async (t) => {
+  const { db, as, day, save, act, set, solve, check, history, direct, rpc, today, yesterday } =
+    await setup();
+  try {
+    await as(supervisor);
+    const id = String(
+      (
+        await save({
+          name: 'Morning',
+          items: [{ text: 'Lobby' }, { text: 'Lifts' }, { text: 'Garden' }],
+        })
+      ).data!.id,
+    );
+    await direct("update public.checklist_lists set created_at=created_at - interval '9 days'");
+    await as(staffA);
+    const [lobby, lifts, garden] = ((await day()).data![0].items as Row[]).map((row) =>
+      String(row.id),
+    );
+    const item = async (which: string) =>
+      ((await day()).data!.find((row) => row.id === id)!.items as Row[]).find(
+        (row) => row.id === which,
+      )!;
+
+    await t.test('a colleague cannot take back a tick', async () => {
+      const mine = (await set(id, today, lobby, 'done', '', 0)).data!;
+      for (const user of [staffB, supervisor]) {
+        await as(user);
+        assert.equal((await set(id, today, lobby, 'open', '', 1)).error, 'ITEM_LOCKED');
+        // Ticking it too changes nothing, also with another note.
+        const same = (await set(id, today, lobby, 'done', 'me too', 1)).data!;
+        assert.deepEqual(
+          [same.by_name, same.at, same.note, same.version],
+          ['user1', mine.at, '', 1],
+        );
+      }
+      assert.deepEqual(await history(id, today, lobby), ['done user1']);
+    });
+
+    await t.test('the person who did the work cannot check it', async () => {
+      await as(staffA);
+      assert.equal((await check(id, today, lobby, 'checked', '', 1)).error, 'ITEM_LOCKED');
+      assert.equal((await check(id, today, lobby, 'redo', '', 1)).error, 'ITEM_LOCKED');
+      for (const user of [viewer, outsider]) {
+        await as(user);
+        assert.equal((await check(id, today, lobby, 'checked', '', 1)).error, 'ACCESS_DENIED');
+      }
+    });
+
+    await t.test('the first check stays, and the tick keeps its name and time', async () => {
+      await as(staffB);
+      const before = await item(lobby);
+      assert.equal((await check(id, today, lobby, 'checked', '', 0)).error, 'VERSION_CONFLICT');
+      const checked = (await check(id, today, lobby, 'checked', '', 1)).data!;
+      assert.deepEqual(
+        [checked.state, checked.by_name, checked.at, checked.checked_by_name],
+        ['done', 'user1', before.at, 'user2'],
+      );
+      assert.ok(checked.checked_at);
+      assert.deepEqual([checked.checked_by_me, checked.mine, checked.version], [true, false, 2]);
+      await as(supervisor);
+      const again = (await check(id, today, lobby, 'checked', '', 1)).data!;
+      assert.deepEqual(
+        [again.checked_by_name, again.checked_by_me, again.version],
+        ['user2', false, 2],
+      );
+      // Nobody else takes the check back, and the work itself is fixed now.
+      assert.equal((await check(id, today, lobby, 'unchecked', '', 2)).error, 'ITEM_LOCKED');
+      await as(staffA);
+      assert.equal((await set(id, today, lobby, 'open', '', 2)).error, 'ITEM_LOCKED');
+      await as(staffB);
+      const back = (await check(id, today, lobby, 'unchecked', '', 2)).data!;
+      assert.deepEqual(
+        [back.state, back.by_name, back.checked_by_name, back.checked_at, back.version],
+        ['done', 'user1', '', null, 3],
+      );
+      assert.equal((await check(id, today, lobby, 'unchecked', '', 2)).data!.version, 3);
+      assert.deepEqual(await history(id, today, lobby), [
+        'done user1',
+        'checked user2',
+        'unchecked user2',
+      ]);
+    });
+
+    await t.test('work to do again is open, with who asked for it and why', async () => {
+      await check(id, today, lobby, 'checked', '', 3);
+      const redo = (await check(id, today, lobby, 'redo', ' Still dusty ', 4)).data!;
+      assert.deepEqual(
+        [redo.state, redo.by_name, redo.at, redo.checked_by_name, redo.checked_at],
+        ['open', '', null, '', null],
+      );
+      assert.deepEqual([redo.redo_by_name, redo.redo_note], ['user2', 'Still dusty']);
+      assert.ok(redo.redo_at);
+      assert.equal((await check(id, today, lobby, 'redo', '', 4)).error, 'VERSION_CONFLICT');
+      await as(staffA);
+      const done = (await set(id, today, lobby, 'done', '', 5)).data!;
+      assert.deepEqual(
+        [done.by_name, done.redo_by_name, done.redo_at, done.redo_note],
+        ['user1', '', null, ''],
+      );
+      // A tick by mistake does not lose the request.
+      const open = (await set(id, today, lobby, 'open', '', 6)).data!;
+      assert.deepEqual([open.state, open.redo_note], ['open', 'Still dusty']);
+      await set(id, today, lobby, 'done', '', 7);
+      assert.deepEqual((await history(id, today, lobby)).slice(3), [
+        'checked user2',
+        'redo user2: Still dusty',
+        'done user1',
+        'undone user1',
+        'done user1',
+      ]);
+    });
+
+    await t.test('a problem does not remove the tick from before it', async () => {
+      const done = await item(lobby);
+      await as(staffB);
+      await check(id, today, lobby, 'checked', '', 8);
+      const issue = (await set(id, today, lobby, 'issue', 'Lamp', 9)).data!;
+      assert.deepEqual([issue.state, issue.by_name, issue.checked_by_name], ['issue', 'user2', '']);
+      await solve(id, today, lobby, true, 10);
+      const back = (await set(id, today, lobby, 'open', '', 11)).data!;
+      assert.deepEqual(
+        [back.state, back.by_name, back.at, back.note, back.solved_at, back.version],
+        ['done', 'user1', done.at, '', null, 12],
+      );
+      // Sent twice, it does not go on to take the tick back.
+      assert.equal((await set(id, today, lobby, 'open', '', 11)).error, 'VERSION_CONFLICT');
+      assert.deepEqual((await history(id, today, lobby)).slice(8), [
+        'checked user2',
+        'issue user2: Lamp',
+        'solved user2',
+        'issue_removed user2',
+      ]);
+    });
+
+    await t.test('a tick on a problem goes back to the problem', async () => {
+      await as(staffB);
+      await set(id, today, lifts, 'issue', 'Mirror', 0);
+      await as(staffA);
+      assert.equal((await set(id, today, lifts, 'done', 'Mirror', 1)).data!.by_name, 'user1');
+      const back = (await set(id, today, lifts, 'open', '', 2)).data!;
+      assert.deepEqual([back.state, back.note], ['issue', 'Mirror']);
+      // That tick is gone, so removing the problem leaves the item open.
+      assert.equal((await set(id, today, lifts, 'open', '', 3)).data!.state, 'open');
+      assert.deepEqual(await history(id, today, lifts), [
+        'issue user2: Mirror',
+        'done user1',
+        'undone user1',
+        'issue_removed user1',
+      ]);
+    });
+
+    await t.test(
+      'wrong input, other states, older days and archived lists are refused',
+      async () => {
+        await as(staffB);
+        for (const args of [
+          [today, lobby, 'done', '', 12],
+          [today, lobby, null, '', 12],
+          [today, lobby, 'checked', 'note', 12],
+          [today, lobby, 'redo', 'a'.repeat(501), 12],
+          [today, null, 'checked', '', 12],
+          [null, lobby, 'checked', '', 12],
+          [today, lobby, 'checked', '', null],
+        ])
+          assert.equal(
+            (await rpc('checklist_check_item', [hotel, id, ...args])).error,
+            'INVALID_INPUT',
+            JSON.stringify(args),
+          );
+        for (const which of [lifts, garden, unknown])
+          assert.equal((await check(id, today, which, 'checked', '', 4)).error, 'VERSION_CONFLICT');
+        assert.equal((await check(id, yesterday, lobby, 'redo', '', 0)).error, 'VERSION_CONFLICT');
+        assert.equal((await check(id, '2020-01-01', lobby, 'checked', '', 1)).error, 'DAY_CLOSED');
+        assert.equal((await check(unknown, today, lobby, 'checked', '', 1)).error, 'ACCESS_DENIED');
+        await as(supervisor);
+        await act('archive', id, 1);
+        assert.equal((await check(id, today, lobby, 'checked', '', 12)).error, 'LIST_ARCHIVED');
+      },
+    );
+
+    await t.test('everyone who may read the list reads its history', async () => {
+      await as(viewer);
+      assert.equal((await history(id, today, lobby)).length, 12);
+      assert.deepEqual(await history(id, yesterday, lobby), []);
+      assert.deepEqual(await history(id, today, unknown), []);
+      await direct(
+        `insert into public.checklist_events(run_id,item_id,action,actor)
+         select id,$1,'done',$2 from public.checklist_runs, generate_series(1,150)`,
+        [garden, staffA],
+      );
+      await as(viewer);
+      assert.equal((await history(id, today, garden)).length, 100);
+      const read = (...args: unknown[]) => rpc('checklist_item_history', [hotel, ...args]);
+      assert.equal((await read(id, null, lobby)).error, 'INVALID_INPUT');
+      assert.equal((await read(id, today, null)).error, 'INVALID_INPUT');
+      assert.equal((await read(unknown, today, lobby)).error, 'ACCESS_DENIED');
+      await as(outsider);
+      assert.equal((await read(id, today, lobby)).error, 'ACCESS_DENIED');
+      for (const sql of [
+        'select 1 from public.checklist_events',
+        'delete from public.checklist_events',
+      ])
+        await assert.rejects(db.query(sql), /permission denied/);
+    });
+
+    await t.test('the audit log names the outcomes', async () => {
+      const rows = await direct<{ action: string; outcome: string }>(
+        "select distinct action,outcome from workstel_private.audit_events where action ~ '^checklist.(history|item.(checked|unchecked|redo))' order by 1,2",
+      );
+      assert.deepEqual(
+        rows.map((row) => row.action + ' ' + row.outcome),
+        [
+          'checklist.history.read denied',
+          'checklist.history.read success',
+          'checklist.item.checked success',
+          'checklist.item.redo success',
+          'checklist.item.unchecked success',
+        ],
+      );
+    });
+  } finally {
+    await db.close();
+  }
+});
+
+const functionsOf = async (db: PGlite) =>
+  (
+    await db.query(
+      "select p.oid::regprocedure::text as name,prosrc as body from pg_proc p where proname like 'checklist\\_%' order by 1",
+    )
+  ).rows;
+
+// The functions of a database that stopped before a migration.
+async function functionsBefore(version: string) {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique,raw_app_meta_data jsonb not null default '{}',raw_user_meta_data jsonb not null default '{}');create function auth.uid() returns uuid language sql stable as $$select null::uuid$$;`,
+    );
+    for (const file of (await readdir('supabase/migrations')).sort())
+      if (file < version) await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
+    return await functionsOf(db);
+  } finally {
+    await db.close();
+  }
+}
+
+test('the rollback of checks goes back, and the migration keeps what was recorded', async () => {
+  const { db, as, save, day, set, solve, check, history, direct, today } = await setup();
+  try {
+    const rollback = await readFile('infra/rollback-checklist-checks.sql', 'utf8');
+    await as(supervisor);
+    const input = {
+      name: 'Morning',
+      items: ['Lobby', 'Lifts', 'Garden'].map((text) => ({ text })),
+    };
+    const id = String((await save(input)).data!.id);
+    const [lobby, lifts, garden] = ((await day()).data![0].items as Row[]).map((row) => row.id);
+    await as(staffA);
+    await set(id, today, lobby, 'done', '', 0);
+    await as(staffB);
+    await set(id, today, lifts, 'issue', 'Mirror', 0);
+    await check(id, today, lobby, 'checked', '', 1);
+    await db.exec('reset role');
+    await assert.rejects(db.exec(rollback), /checked work/);
+    await db.exec('rollback');
+    await direct("delete from public.checklist_events where action='checked'");
+    const newest = await functionsOf(db);
+    await db.exec(rollback);
+    assert.deepEqual(await functionsOf(db), await functionsBefore('202701020006'));
+    const columns = await direct(
+      "select column_name from information_schema.columns where table_name='checklist_entries' and column_name ~ '^(done|checked|redo)'",
+    );
+    assert.deepEqual(columns, []);
+
+    // Recorded with the older functions, as in the database that the migration runs on.
+    await as(supervisor);
+    await solve(id, today, lifts, true, 1);
+    await set(id, today, garden, 'done', '', 0);
+    await set(id, today, garden, 'open', '', 1);
+    const before = (await day()).data![0].items as Row[];
+    await db.exec('reset role');
+    await db.exec(await readFile('supabase/migrations/202701020006_checklist_checks.sql', 'utf8'));
+    assert.deepEqual(await functionsOf(db), newest);
+    await as(supervisor);
+    const after = (await day()).data![0].items as Row[];
+    for (const [index, row] of before.entries())
+      for (const [key, value] of Object.entries(row)) assert.deepEqual(after[index][key], value);
+    assert.deepEqual(await history(id, today, lobby), ['done user1']);
+    assert.deepEqual(await history(id, today, lifts), ['issue user2: Mirror', 'solved user0']);
+    assert.deepEqual(await history(id, today, garden), []);
+    // Earlier ticks follow the new rules.
+    assert.equal((await set(id, today, lobby, 'open', '', 2)).error, 'ITEM_LOCKED');
+  } finally {
+    await db.close();
+  }
+});
+
 test('the rollback of open problems goes back to the functions before it', async () => {
   const { db, as, save, day, set, solve, direct, yesterday } = await setup();
-  const functions = () =>
-    direct<{ name: string; body: string }>(
-      "select p.oid::regprocedure::text as name,prosrc as body from pg_proc p where proname like 'checklist\\_%' order by 1",
-    );
   const columns = () =>
     direct(
       "select column_name from information_schema.columns where table_name='checklist_entries'",
@@ -577,42 +885,31 @@ test('the rollback of open problems goes back to the functions before it', async
     await set(id, yesterday, item.id, 'issue', 'Lamp', 0);
     await solve(id, yesterday, item.id, true, 1);
     await db.exec('reset role');
+    // The newer migration goes first.
+    await assert.rejects(db.exec(rollback), /rollback-checklist-checks/);
+    await db.exec('rollback');
+    const newest = await functionsOf(db);
+    await db.exec(await readFile('infra/rollback-checklist-checks.sql', 'utf8'));
     await assert.rejects(db.exec(rollback), /solved/);
     await db.exec('rollback');
     await as(staffA);
     await solve(id, yesterday, item.id, false, 2);
-    const newest = await functions();
+    await db.exec('reset role');
     await db.exec(rollback);
-    const before = await functions();
 
-    // The same functions as in a database that never had it.
-    const plain = new PGlite();
-    try {
-      await plain.exec(
-        `create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text unique,raw_app_meta_data jsonb not null default '{}',raw_user_meta_data jsonb not null default '{}');create function auth.uid() returns uuid language sql stable as $$select null::uuid$$;`,
-      );
-      for (const file of (await readdir('supabase/migrations')).sort())
-        if (file < '202701020004')
-          await plain.exec(await readFile('supabase/migrations/' + file, 'utf8'));
-      assert.deepEqual(
-        before,
-        (
-          await plain.query(
-            "select p.oid::regprocedure::text as name,prosrc as body from pg_proc p where proname like 'checklist\\_%' order by 1",
-          )
-        ).rows,
-      );
-    } finally {
-      await plain.close();
-    }
+    assert.deepEqual(await functionsOf(db), await functionsBefore('202701020004'));
     assert.ok(!(await columns()).some((row) => String(row.column_name).startsWith('solved')));
     // The report itself is still there, and the migration can be applied again.
     await as(staffA);
     assert.equal(((await day(yesterday)).data![0].items as Row[])[0].note, 'Lamp');
     await db.exec('reset role');
-    for (const file of ['202701020004_checklist_open_problems', '202701020005_checklist_own_ticks'])
+    for (const file of [
+      '202701020004_checklist_open_problems',
+      '202701020005_checklist_own_ticks',
+      '202701020006_checklist_checks',
+    ])
       await db.exec(await readFile('supabase/migrations/' + file + '.sql', 'utf8'));
-    assert.deepEqual(await functions(), newest);
+    assert.deepEqual(await functionsOf(db), newest);
   } finally {
     await db.close();
   }
@@ -628,6 +925,7 @@ test('the rollback removes Daily Checklist and leaves the other modules', async 
     // The newer migration goes first.
     await assert.rejects(db.exec(rollback), /rollback-checklist-problems/);
     await db.exec('rollback');
+    await db.exec(await readFile('infra/rollback-checklist-checks.sql', 'utf8'));
     await db.exec(await readFile('infra/rollback-checklist-problems.sql', 'utf8'));
     // Lists that hold work are only dropped on purpose.
     await assert.rejects(db.exec(rollback), /checklist/i);
@@ -651,6 +949,7 @@ test('the rollback removes Daily Checklist and leaves the other modules', async 
       '202701020003_daily_checklist',
       '202701020004_checklist_open_problems',
       '202701020005_checklist_own_ticks',
+      '202701020006_checklist_checks',
     ])
       await db.exec(await readFile('supabase/migrations/' + file + '.sql', 'utf8'));
   } finally {

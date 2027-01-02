@@ -17,6 +17,35 @@ export interface DayItem {
   /** Who marked the problem as solved, and when; the report itself stays as it was. */
   solvedBy: string;
   solvedAt: string | null;
+  /** The colleague who checked the work, and when. */
+  checkedBy: string;
+  checkedAt: string | null;
+  checkedByMe: boolean;
+  /** Who asked to do the work again, when and why; only while the item is open. */
+  redoBy: string;
+  redoAt: string | null;
+  redoNote: string;
+}
+
+/** What a colleague says about done work, or takes back. */
+export type CheckAction = 'checked' | 'unchecked' | 'redo';
+export const historyActions = [
+  'done',
+  'undone',
+  'issue',
+  'issue_removed',
+  'redo',
+  'checked',
+  'unchecked',
+  'solved',
+  'reopened',
+] as const;
+export interface HistoryEntry {
+  id: number;
+  action: (typeof historyActions)[number];
+  note: string;
+  byName: string;
+  at: string;
 }
 
 /** A problem of an earlier day that nobody has solved. */
@@ -74,18 +103,24 @@ export interface ListInput {
   items: { id?: string; text: string }[];
 }
 
-export interface ProblemChange {
-  listId: string;
-  day: string;
-  itemId: string;
+export interface ProblemChange extends ItemPlace {
   solved: boolean;
   version: number;
 }
 
-export interface ItemChange {
+export interface ItemPlace {
   listId: string;
   day: string;
   itemId: string;
+}
+
+export interface CheckChange extends ItemPlace {
+  action: CheckAction;
+  note: string;
+  version: number;
+}
+
+export interface ItemChange extends ItemPlace {
   state: ItemState;
   note: string;
   version: number;

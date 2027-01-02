@@ -10,7 +10,12 @@
 - [x] The first tick copies the list for that day, and later changes of the list leave earlier days alone. A refused tick does not start a day.
 - [x] A task that leaves the list stays visible today when it was already filled in.
 - [x] A colleague who ticks the same task keeps the first name.
-- [x] Taking back the tick of a colleague asks first, by mouse, by tapping the words and by keyboard. The box stays ticked meanwhile, and an own tick goes with one tap.
+- [x] The server refuses to take back the tick of a colleague or a tick that was checked (`ITEM_LOCKED`). An own tick goes with one tap.
+- [x] Pressing the task of a colleague shows the choices, by mouse, by tapping the words and by keyboard. The box stays ticked, and closing the window changes nothing.
+- [x] A check and a request to do the work again record who and when. Own work cannot be checked, repeating a check is safe, and only the person who made a check can take it back. Viewers and another department cannot check.
+- [x] Every change is in the history of its task, newest first. Viewers can read it, another department cannot, and the browser roles have no rights on the table.
+- [x] Reporting a problem and removing it brings back the tick with its first name and time.
+- [x] The migration keeps what was recorded, and its rollback stops when work was checked or asked for again.
 - [x] Reads, writes and denials are audited under `checklist.*`, without notes.
 - [x] A changed text under the ID of an existing task is refused (`INVALID_INPUT`).
 - [x] A problem of an earlier day stays listed until someone with write access marks it as solved, also when its list is archived. A Viewer and another department cannot do that; a stale version is refused, repeating it is safe, and it can be undone. Who reported it stays visible.
@@ -37,7 +42,12 @@ Open problems:
 Ticks of a colleague:
 
 - [x] Operator applies `202701020005_checklist_own_ticks.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
-- [ ] Signed-in check on the live server with two accounts: the tick of the other person asks, an own tick does not.
+- [x] Replaced before a signed-in check by "Checks and history" below.
+
+Checks and history:
+
+- [ ] Operator applies `202701020006_checklist_checks.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
+- [ ] Signed-in check on the live server with two accounts: one ticks, the other marks it as checked and asks for another task again, and both see it in the history.
 
 ## Not implemented
 

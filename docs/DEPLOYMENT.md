@@ -763,3 +763,14 @@ Migration `202701020005_checklist_own_ticks.sql` replaces one function, `workste
 - **Check after applying it:** the ledger holds `202701020005` once, `anon` and `authenticated` cannot run `checklist_day_items`, and the three checklist tables have the same number of rows as before.
 - **Check after the frontend:** pressing a task that a colleague did asks first, and "Leave it" changes nothing. An own tick goes with one tap.
 - **Rollback:** redeploy the earlier frontend (Pages deployment `82a29a26`). That alone is enough, and the added field can stay.
+
+## Checks and history in Daily Checklist — 2 January 2027
+
+Not released yet. The owner chose to release it without an independent review.
+
+Migration `202701020006_checklist_checks.sql` adds the table `checklist_events` and seven columns to `checklist_entries`, replaces `checklist_day_items`, `checklist_set_item` and `checklist_solve_problem`, and adds `checklist_check_item` and `checklist_item_history`. It fills the new columns and the history from what is recorded now. It removes no record and changes no access.
+
+- **Order:** the migration first, then the frontend. The older frontend ignores the added fields, and shows a general error when somebody takes back the tick of a colleague. In the other order Daily Checklist shows an error until the migration is there.
+- **Check after applying it:** the ledger holds `202701020006` once, `authenticated` can run the two new functions and `anon` cannot, neither of them can read `checklist_events`, the three older checklist tables have the same number of rows as before, every entry that is not open has a row in `checklist_events`, and a call without a sign-in is refused.
+- **Check after the frontend:** pressing a task that a colleague did shows three choices, and "Mark as checked" adds the second name. The names under a task open its history.
+- **Rollback:** redeploy the earlier frontend (Pages deployment `f17470eb`). That alone is enough for normal use, and the additions can stay. To remove them too, run `infra/rollback-checklist-checks.sql`. It stops when work was checked or asked for again, because that would be lost. The migration can be applied again afterwards (tested in `supabase/tests/checklist.test.ts`).

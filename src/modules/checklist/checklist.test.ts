@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ModuleRequestError } from '../../core/module-rpc';
 import { createDemoChecklistApi, demoHotelId } from './demo-api';
-import { createLiveChecklistApi, parseDay, parseItem } from './live-api';
-import type { DayItem } from './types';
+import { createLiveChecklistApi, parseDay, parseHistory, parseItem } from './live-api';
+import type { CheckAction, DayItem } from './types';
 import {
   addDays,
-  asksFirst,
   canFillIn,
   hotelToday,
   parseItems,
   progress,
+  tickStays,
   toggled,
   validateList,
 } from './validation';
@@ -31,7 +31,14 @@ const item = {
   at: '2027-01-02T00:10:00Z',
   solved_by_name: '',
   solved_at: null,
+  checked_by_name: 'Budi',
+  checked_at: '2027-01-02T00:30:00Z',
+  checked_by_me: true,
+  redo_by_name: '',
+  redo_at: null,
+  redo_note: '',
 };
+const event = { id: 7, action: 'redo', note: 'Once more', by_name: 'Budi', at: item.at };
 const problem = {
   id: itemId,
   list_id: listId,
@@ -119,27 +126,31 @@ test('one tap ticks or unticks, and a note is never lost', () => {
   assert.deepEqual(toggled({ state: 'done', note: '' }), { state: 'open', note: '' });
   const solved = toggled({ state: 'issue', note: 'Light is off' });
   assert.deepEqual(solved, { state: 'done', note: 'Light is off' });
-  assert.deepEqual(toggled(solved), { state: 'issue', note: 'Light is off' });
+  assert.deepEqual(toggled(solved), { state: 'open', note: '' }, 'the server has the note');
 });
 
-test('only taking back the tick of a colleague asks first', () => {
-  assert.equal(asksFirst({ state: 'done', mine: false }), true);
-  assert.equal(asksFirst({ state: 'done', mine: true }), false);
-  assert.equal(asksFirst({ state: 'issue', mine: false }), false);
-  assert.equal(asksFirst({ state: 'open', mine: false }), false);
-  assert.equal(parseItem({ ...item, mine: true }).mine, true);
+test('work of a colleague and checked work stay ticked', () => {
+  const at = '2027-01-02T00:10:00Z';
+  assert.equal(tickStays({ state: 'done', mine: false, checkedAt: null }), true);
+  assert.equal(tickStays({ state: 'done', mine: true, checkedAt: at }), true);
+  assert.equal(tickStays({ state: 'done', mine: true, checkedAt: null }), false);
+  assert.equal(tickStays({ state: 'issue', mine: false, checkedAt: null }), false);
+  assert.equal(tickStays({ state: 'open', mine: false, checkedAt: null }), false);
 });
 
 test('a solved problem no longer counts as a problem, and not as a done task', () => {
-  const unsolved = { solvedAt: null };
+  const at = '2027-01-02T00:10:00Z';
+  const plain = { solvedAt: null, checkedAt: null, redoAt: null };
   assert.deepEqual(
     progress([
-      { state: 'done', ...unsolved },
-      { state: 'issue', ...unsolved },
-      { state: 'issue', solvedAt: '2027-01-02T00:10:00Z' },
-      { state: 'open', ...unsolved },
+      { ...plain, state: 'done' },
+      { ...plain, state: 'done', checkedAt: at },
+      { ...plain, state: 'issue' },
+      { ...plain, state: 'issue', solvedAt: at },
+      { ...plain, state: 'open' },
+      { ...plain, state: 'open', redoAt: at },
     ]),
-    { total: 4, done: 1, issues: 1 },
+    { total: 6, done: 2, checked: 1, redo: 1, issues: 1 },
   );
 });
 
@@ -181,8 +192,24 @@ test('answers of another shape or hotel are refused', () => {
     { ...item, mine: undefined },
     { ...item, solved_by_name: undefined },
     { ...item, solved_at: 'today' },
+    { ...item, checked_by_name: undefined },
+    { ...item, checked_at: 'today' },
+    { ...item, checked_by_me: null },
+    { ...item, redo_by_name: undefined },
+    { ...item, redo_at: 'today' },
+    { ...item, redo_note: null },
   ])
     assert.throws(() => parseItem(wrong), fails('INVALID_RESPONSE'));
+  for (const wrong of [
+    {},
+    [null],
+    [{ ...event, id: 'x' }],
+    [{ ...event, action: 'deleted' }],
+    [{ ...event, note: null }],
+    [{ ...event, by_name: null }],
+    [{ ...event, at: 'today' }],
+  ])
+    assert.throws(() => parseHistory(wrong), fails('INVALID_RESPONSE'));
 });
 
 test('the live service sends the scope and the version of what was on the screen', async () => {
@@ -191,6 +218,8 @@ test('the live service sends the scope and the version of what was on the screen
     checklist_get_day: [row],
     checklist_set_item: item,
     checklist_solve_problem: item,
+    checklist_check_item: item,
+    checklist_item_history: [event],
   };
   const api = createLiveChecklistApi((async (name: string, args: Record<string, unknown>) => {
     calls.push([name, args]);
@@ -214,6 +243,30 @@ test('the live service sends the scope and the version of what was on the screen
     solved: true,
     version: 4,
   });
+  const place = { listId, day: '2027-01-02', itemId };
+  const redo = { ...place, action: 'redo' as const, note: ' Once more ', version: 5 };
+  assert.equal((await api.checkItem(hotel, redo)).checkedBy, 'Budi');
+  assert.deepEqual(await api.itemHistory(hotel, place), [
+    { id: 7, action: 'redo', note: 'Once more', byName: 'Budi', at: item.at },
+  ]);
+  assert.deepEqual(calls.splice(-2), [
+    [
+      'checklist_check_item',
+      {
+        p_hotel_id: hotel,
+        p_list_id: listId,
+        p_day: '2027-01-02',
+        p_item_id: itemId,
+        p_action: 'redo',
+        p_note: 'Once more',
+        p_expected_version: 5,
+      },
+    ],
+    [
+      'checklist_item_history',
+      { p_hotel_id: hotel, p_list_id: listId, p_day: '2027-01-02', p_item_id: itemId },
+    ],
+  ]);
   assert.deepEqual(calls, [
     [
       'checklist_get_day',
@@ -347,4 +400,58 @@ test('in the demo an open problem of an earlier day stays until somebody solves 
 
   await mark(solved.version, false);
   assert.equal((await at(null)).problemCount, 1);
+});
+
+test('in the demo a tick stays, and a colleague checks it or asks for it again', async () => {
+  const api = createDemoChecklistApi();
+  const { today, lists } = await api.getDay({
+    hotelId: demoHotelId,
+    day: null,
+    includeArchived: false,
+  });
+  const [{ id, items }] = lists;
+  const place = (target: DayItem) => ({ listId: id, day: today, itemId: target.id });
+  const set = (target: DayItem, state: DayItem['state'], note = '') =>
+    api.setItem(demoHotelId, { ...place(target), state, note, version: target.version });
+  const check = (target: DayItem, action: CheckAction, note = '') =>
+    api.checkItem(demoHotelId, { ...place(target), action, note, version: target.version });
+  const actions = async (target: DayItem) =>
+    (await api.itemHistory(demoHotelId, place(target))).map((entry) => entry.action);
+
+  const [byBudi, bySiti, , untouched, again] = items;
+  assert.deepEqual([byBudi.checkedBy, again.redoBy, again.state], ['Budi', 'Budi', 'open']);
+  await assert.rejects(set(bySiti, 'open'), fails('ITEM_LOCKED'));
+  await assert.rejects(check(byBudi, 'unchecked'), fails('ITEM_LOCKED'));
+  await assert.rejects(check(untouched, 'checked'), fails('VERSION_CONFLICT'));
+
+  const checked = await check(bySiti, 'checked');
+  assert.deepEqual(
+    [checked.byName, checked.at, checked.checkedBy, checked.checkedByMe],
+    ['Siti', bySiti.at, 'Demo Admin', true],
+  );
+  assert.equal((await check(bySiti, 'checked')).version, checked.version, 'repeating is safe');
+  const unchecked = await check(checked, 'unchecked');
+  assert.equal(unchecked.checkedAt, null);
+  const redo = await check(unchecked, 'redo', ' Once more ');
+  assert.deepEqual([redo.state, redo.byName, redo.redoNote], ['open', '', 'Once more']);
+
+  const mine = await set(redo, 'done');
+  assert.deepEqual([mine.mine, mine.redoAt], [true, null]);
+  await assert.rejects(check(mine, 'checked'), fails('ITEM_LOCKED'));
+  assert.equal((await set(mine, 'open')).redoNote, 'Once more');
+  assert.deepEqual(await actions(bySiti), [
+    'undone',
+    'done',
+    'redo',
+    'unchecked',
+    'checked',
+    'done',
+  ]);
+
+  // A problem cannot remove a tick: without the problem the tick is back.
+  const problem = await set(byBudi, 'issue', 'Wet floor');
+  assert.equal(problem.checkedAt, null);
+  const back = await set(problem, 'open');
+  assert.deepEqual([back.state, back.byName, back.at], ['done', 'Siti', byBudi.at]);
+  assert.deepEqual(await actions(untouched), []);
 });

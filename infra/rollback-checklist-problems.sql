@@ -1,10 +1,12 @@
 -- Rolls back migrations 202701020004_checklist_open_problems.sql and 202701020005_checklist_own_ticks.sql,
 -- which both changed checklist_day_items. Go back to the older frontend FIRST;
 -- it works with the newer functions, so this file is only needed to remove them as well. It stops when
--- problems were marked as solved, because that record would be lost. Run it before
--- infra/rollback-daily-checklist.sql. The three functions below are those of 202701020003.
+-- problems were marked as solved, because that record would be lost. Run
+-- infra/rollback-checklist-checks.sql before it, and infra/rollback-daily-checklist.sql after it. The
+-- three functions below are those of 202701020003.
 begin;
 do $$begin
+ if exists(select 1 from workstel_private.schema_migrations where version='202701020006') then raise exception 'Run infra/rollback-checklist-checks.sql first; nothing was removed';end if;
  if exists(select 1 from public.checklist_entries where solved_at is not null) then raise exception 'Daily Checklist has solved problems; nothing was removed';end if;
 end$$;
 drop function public.checklist_solve_problem(uuid,uuid,date,uuid,boolean,integer);

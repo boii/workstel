@@ -79,18 +79,59 @@ button.checklist-summary:focus-visible {
 .checklist-text {
   flex: 1;
 }
+/* Under the task, in line with its text and over the whole width of the card. */
 .checklist-details {
-  cursor: auto;
+  flex: 1 0 100%;
+  padding-inline: var(--workstel-touch-target) var(--workstel-space-2);
+  padding-bottom: var(--workstel-space-1);
 }
-.checklist-details:empty {
-  display: none;
+.checklist-item:has(> .checklist-details) .checklist-text {
+  padding-bottom: var(--workstel-space-1);
+}
+.checklist-item:has(> .checklist-details) .checklist-report {
+  margin-bottom: 0;
+}
+.checklist-facts {
+  display: flex;
+  align-items: center;
+  gap: var(--workstel-space-3);
+  min-width: var(--workstel-touch-target);
+  min-height: var(--workstel-touch-target);
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--workstel-text-secondary);
+  font-size: var(--workstel-font-xs);
+  line-height: var(--workstel-leading-normal);
+  text-align: start;
+  cursor: pointer;
+}
+/* Uses the empty space that the height of the box leaves under a task of one line. */
+.checklist-facts:first-child {
+  margin-top: calc(-1 * var(--workstel-space-2));
+}
+.checklist-facts-lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.checklist-facts-more {
+  flex-shrink: 0;
+  color: var(--workstel-primary-text);
+  font-weight: var(--workstel-weight-medium);
+}
+.checklist-facts:hover .checklist-facts-more {
+  text-decoration: underline;
 }
 .checklist-title strong {
   font-size: var(--workstel-font-md);
   font-weight: var(--workstel-weight-semibold);
 }
 .checklist-title small,
-.checklist-text small {
+.checklist-text small,
+.checklist-details small,
+.checklist-history small {
   font-size: var(--workstel-font-xs);
   color: var(--workstel-text-secondary);
 }
@@ -125,6 +166,7 @@ button.checklist-summary:focus-visible {
 }
 .checklist-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   padding-inline: var(--workstel-space-2);
 }
@@ -133,7 +175,8 @@ button.checklist-summary:focus-visible {
 }
 .checklist-line {
   display: flex;
-  flex: 1;
+  /* The button beside it stays on the same line, however long the task is. */
+  flex: 1 1 calc(100% - var(--workstel-touch-target));
   align-items: flex-start;
   min-width: 0;
 }
@@ -187,6 +230,40 @@ label.checklist-line {
 }
 .checklist-problem .checklist-text {
   flex: 1 1 260px;
+}
+.checklist-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--workstel-space-2);
+  margin-top: var(--workstel-space-3);
+}
+.checklist-choices .v-btn {
+  min-height: var(--workstel-touch-target);
+}
+.checklist-explain {
+  color: var(--workstel-text-secondary);
+}
+.checklist-history-title {
+  margin-top: var(--workstel-space-5);
+  font-size: var(--workstel-font-sm);
+  font-weight: var(--workstel-weight-semibold);
+}
+.checklist-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.checklist-history li {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--workstel-space-2);
+  overflow-wrap: anywhere;
+}
+.checklist-history li + li {
+  border-top: 1px solid var(--workstel-border);
+}
+.checklist-history strong {
+  font-weight: var(--workstel-weight-medium);
 }
 .checklist-solve {
   margin-block: var(--workstel-space-1) var(--workstel-space-2);

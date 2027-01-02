@@ -59,20 +59,25 @@ export function validateList(input: ListInput) {
   return errors;
 }
 
-/** What one tap on the box does. A note stays with its item, so a wrong tap loses nothing. */
+/**
+ * What one tap on the box does. Ticking keeps the note. Taking back a tick sends none: the server
+ * brings back the problem that was there before the tick.
+ */
 export function toggled(item: Pick<DayItem, 'state' | 'note'>): { state: ItemState; note: string } {
-  if (item.state !== 'done') return { state: 'done', note: item.note };
-  return item.note ? { state: 'issue', note: item.note } : { state: 'open', note: '' };
+  return item.state === 'done' ? { state: 'open', note: '' } : { state: 'done', note: item.note };
 }
 
-/** Taking back the tick of a colleague asks first: a page that just reloaded turns a tick into that. */
-export const asksFirst = (item: Pick<DayItem, 'state' | 'mine'>) =>
-  item.state === 'done' && !item.mine;
+/** Work of a colleague and checked work stay ticked: a tap shows what can be done instead. */
+export const tickStays = (item: Pick<DayItem, 'state' | 'mine' | 'checkedAt'>) =>
+  item.state === 'done' && (!item.mine || !!item.checkedAt);
 
-export function progress(items: Pick<DayItem, 'state' | 'solvedAt'>[]) {
+export function progress(items: Pick<DayItem, 'state' | 'solvedAt' | 'checkedAt' | 'redoAt'>[]) {
+  const count = (test: (item: (typeof items)[number]) => boolean) => items.filter(test).length;
   return {
     total: items.length,
-    done: items.filter((item) => item.state === 'done').length,
-    issues: items.filter((item) => item.state === 'issue' && !item.solvedAt).length,
+    done: count((item) => item.state === 'done'),
+    checked: count((item) => !!item.checkedAt),
+    redo: count((item) => !!item.redoAt),
+    issues: count((item) => item.state === 'issue' && !item.solvedAt),
   };
 }

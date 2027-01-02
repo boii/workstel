@@ -1,13 +1,16 @@
 import { ModuleRequestError } from '../../core/module-rpc';
 import type { ChecklistApi } from './api';
-import type { DayItem, DayList, ListInput, OpenProblem } from './types';
+import type { DayItem, DayList, HistoryEntry, ItemPlace, ListInput, OpenProblem } from './types';
 import { addDays, canFillIn, hotelToday } from './validation';
 
 export const demoHotelId = 'demo-hotel';
 export const demoDepartments = [{ id: 'housekeeping', name: 'Housekeeping' }];
 
 type Item = Pick<DayItem, 'id' | 'text'>;
-type Entry = Omit<DayItem, 'id' | 'text' | 'listed'>;
+interface Entry extends Omit<DayItem, 'id' | 'text' | 'listed'> {
+  /** The tick, which stays behind a problem that is reported later. */
+  tick: Pick<DayItem, 'byName' | 'mine' | 'at'> | null;
+}
 interface StoredList extends Pick<DayList, 'id' | 'departmentId' | 'name' | 'status' | 'version'> {
   items: Item[];
   since: string;
@@ -16,17 +19,23 @@ interface Run {
   name: string;
   items: Item[];
   entries: Map<string, Entry>;
+  history: Map<string, HistoryEntry[]>;
 }
+const nobody = { byName: '', mine: false, at: null };
 const unsolved = { solvedBy: '', solvedAt: null };
+const unchecked = { checkedBy: '', checkedAt: null, checkedByMe: false };
+const noRedo = { redoBy: '', redoAt: null, redoNote: '' };
 const untouched: Entry = {
   state: 'open',
   note: '',
   version: 0,
-  byName: '',
-  mine: false,
-  at: null,
+  tick: null,
+  ...nobody,
   ...unsolved,
+  ...unchecked,
+  ...noRedo,
 };
+const me = () => ({ byName: 'Demo Admin', mine: true, at: new Date().toISOString() });
 
 /** In-memory demo data that mirrors the server rules; it resets on reload. */
 export function createDemoChecklistApi(): ChecklistApi {
@@ -37,7 +46,12 @@ export function createDemoChecklistApi(): ChecklistApi {
   const startRun = (list: StoredList, day: string) => {
     const key = runKey(list.id, day);
     if (!runs.has(key))
-      runs.set(key, { name: list.name, items: [...list.items], entries: new Map() });
+      runs.set(key, {
+        name: list.name,
+        items: [...list.items],
+        entries: new Map(),
+        history: new Map(),
+      });
     return runs.get(key)!;
   };
   const find = (id: string) => {
@@ -45,14 +59,44 @@ export function createDemoChecklistApi(): ChecklistApi {
     if (!list) throw new ModuleRequestError('ACCESS_DENIED');
     return list;
   };
-  const view = (item: Item, run: Run | undefined, list: StoredList): DayItem => ({
-    ...item,
-    ...(run?.entries.get(item.id) ?? untouched),
-    listed: list.items.some((entry) => entry.id === item.id),
-  });
+  const view = (item: Item, run: Run | undefined, list: StoredList): DayItem => {
+    const entry = run?.entries.get(item.id) ?? untouched;
+    return {
+      ...item,
+      ...entry,
+      ...(entry.state === 'open' ? {} : noRedo),
+      listed: list.items.some((current) => current.id === item.id),
+    };
+  };
+  let events = 0;
+  const record = (
+    run: Run,
+    itemId: string,
+    entry: Entry,
+    event: Omit<HistoryEntry, 'id' | 'byName' | 'at'> & Partial<HistoryEntry>,
+  ) => {
+    const { byName, at } = me();
+    run.entries.set(itemId, entry);
+    run.history.set(itemId, [
+      { id: ++events, byName, at, ...event },
+      ...(run.history.get(itemId) ?? []),
+    ]);
+  };
+  /** The item that a save is about; only today and yesterday can be filled in. */
+  const target = ({ listId, day, itemId }: ItemPlace) => {
+    const list = find(listId);
+    if (!canFillIn(day, hotelToday())) throw new ModuleRequestError('DAY_CLOSED');
+    if (list.status !== 'active') throw new ModuleRequestError('LIST_ARCHIVED');
+    const run = startRun(list, day);
+    const item = run.items.find((entry) => entry.id === itemId);
+    if (!item) throw new ModuleRequestError('VERSION_CONFLICT');
+    return { list, run, item, entry: run.entries.get(itemId) ?? untouched };
+  };
 
-  // For each day, from today backwards: who did which item at what time, and its problem if any.
-  type Filled = { item: number; by: string; time: string; problem?: string };
+  // For each day, from today backwards: who did which item at what time, its problem if any, and
+  // what a colleague said about it.
+  type Said = { by: string; time: string; again?: string };
+  type Filled = { item: number; by: string; time: string; problem?: string; said?: Said };
   const sample = (name: string, items: string[], days: Filled[][]) => {
     const list: StoredList = {
       id: crypto.randomUUID(),
@@ -66,16 +110,44 @@ export function createDemoChecklistApi(): ChecklistApi {
     lists.push(list);
     days.forEach((filled, daysAgo) => {
       const day = addDays(start, -daysAgo);
-      for (const { item, by, time, problem } of filled)
-        startRun(list, day).entries.set(list.items[item].id, {
+      const moment = (time: string) => new Date(day + 'T' + time + ':00+07:00').toISOString();
+      for (const { item, by, time, problem, said } of filled) {
+        const run = startRun(list, day);
+        const { id } = list.items[item];
+        const who = { byName: by, mine: false, at: moment(time) };
+        const note = problem ?? '';
+        const entry: Entry = {
+          ...untouched,
+          ...who,
           state: problem ? 'issue' : 'done',
-          note: problem ?? '',
+          note,
           version: 1,
-          byName: by,
-          mine: false,
-          at: new Date(day + 'T' + time + ':00+07:00').toISOString(),
-          ...unsolved,
-        });
+          tick: problem ? null : who,
+        };
+        record(run, id, entry, { action: problem ? 'issue' : 'done', note, ...who });
+        if (!said) continue;
+        const colleague = { byName: said.by, at: moment(said.time) };
+        if (said.again)
+          record(
+            run,
+            id,
+            {
+              ...untouched,
+              version: 2,
+              redoBy: said.by,
+              redoAt: colleague.at,
+              redoNote: said.again,
+            },
+            { action: 'redo', note: said.again, ...colleague },
+          );
+        else
+          record(
+            run,
+            id,
+            { ...entry, version: 2, checkedBy: said.by, checkedAt: colleague.at },
+            { action: 'checked', note: '', ...colleague },
+          );
+      }
     });
   };
   sample(
@@ -90,9 +162,15 @@ export function createDemoChecklistApi(): ChecklistApi {
     ],
     [
       [
-        { item: 0, by: 'Siti', time: '07:10' },
+        { item: 0, by: 'Siti', time: '07:10', said: { by: 'Budi', time: '07:35' } },
         { item: 1, by: 'Siti', time: '07:25' },
         { item: 2, by: 'Budi', time: '07:40' },
+        {
+          item: 4,
+          by: 'Siti',
+          time: '07:45',
+          said: { by: 'Budi', time: '07:50', again: 'The bin near room 210 is still full' },
+        },
         { item: 5, by: 'Budi', time: '07:55', problem: 'Light near room 305 is off' },
       ],
       [10, 18, 26, 34, 42, 50].map((minute, item) => ({ item, by: 'Siti', time: '07:' + minute })),
@@ -215,44 +293,80 @@ export function createDemoChecklistApi(): ChecklistApi {
       });
     },
     async setItem(_hotelId, change) {
-      const list = find(change.listId);
-      if (!canFillIn(change.day, hotelToday())) throw new ModuleRequestError('DAY_CLOSED');
-      if (list.status !== 'active') throw new ModuleRequestError('LIST_ARCHIVED');
-      const run = startRun(list, change.day);
-      const item = run.items.find((entry) => entry.id === change.itemId);
-      if (!item) throw new ModuleRequestError('VERSION_CONFLICT');
-      const entry = run.entries.get(item.id) ?? untouched;
+      const { list, run, item, entry } = target(change);
       const note = change.note.trim();
-      if (entry.state !== change.state || entry.note !== note) {
+      const { state } = change;
+      if (entry.state !== state || (state === 'issue' && entry.note !== note)) {
         if (entry.version !== change.version) throw new ModuleRequestError('VERSION_CONFLICT');
-        const open = change.state === 'open';
-        run.entries.set(item.id, {
-          state: change.state,
-          note,
-          version: entry.version + 1,
-          byName: open ? '' : 'Demo Admin',
-          mine: !open,
-          at: open ? null : new Date().toISOString(),
-          ...unsolved,
-        });
+        const clear = { ...entry, ...unsolved, ...unchecked, version: entry.version + 1 };
+        if (state === 'open' && entry.state === 'done') {
+          if (!entry.mine || entry.checkedAt) throw new ModuleRequestError('ITEM_LOCKED');
+          const back: Entry = entry.note
+            ? { ...clear, ...me(), state: 'issue', tick: null }
+            : { ...clear, ...nobody, state: 'open', tick: null };
+          record(run, item.id, back, { action: 'undone', note: '' });
+        } else if (state === 'open') {
+          const back: Entry = {
+            ...clear,
+            ...(entry.tick ?? nobody),
+            state: entry.tick ? 'done' : 'open',
+            note: '',
+          };
+          record(run, item.id, back, { action: 'issue_removed', note: '' });
+        } else {
+          const who = me();
+          const tick = state === 'done' ? who : entry.tick;
+          record(
+            run,
+            item.id,
+            { ...clear, ...who, state, note, tick },
+            { action: state, note: state === 'issue' ? note : '' },
+          );
+        }
       }
       return view(item, run, list);
+    },
+    async checkItem(_hotelId, change) {
+      const { list, run, item, entry } = target(change);
+      const { action } = change;
+      if (entry.state !== 'done') throw new ModuleRequestError('VERSION_CONFLICT');
+      if (action === 'redo' || !entry.checkedAt === (action === 'checked')) {
+        if (entry.version !== change.version) throw new ModuleRequestError('VERSION_CONFLICT');
+        if (action === 'unchecked' ? !entry.checkedByMe : entry.mine)
+          throw new ModuleRequestError('ITEM_LOCKED');
+        const { byName, at } = me();
+        const note = change.note.trim();
+        const version = entry.version + 1;
+        const next: Entry =
+          action === 'redo'
+            ? { ...untouched, version, redoBy: byName, redoAt: at, redoNote: note }
+            : action === 'checked'
+              ? { ...entry, version, checkedBy: byName, checkedAt: at, checkedByMe: true }
+              : { ...entry, version, ...unchecked };
+        record(run, item.id, next, { action, note });
+      }
+      return view(item, run, list);
+    },
+    async itemHistory(_hotelId, { listId, day, itemId }) {
+      return [...(runs.get(runKey(find(listId).id, day))?.history.get(itemId) ?? [])];
     },
     async solveProblem(_hotelId, change) {
       const list = find(change.listId);
       const run = runs.get(runKey(list.id, change.day));
       const item = run?.items.find((entry) => entry.id === change.itemId);
       const entry = run?.entries.get(change.itemId);
-      if (!item || entry?.state !== 'issue') throw new ModuleRequestError('VERSION_CONFLICT');
+      if (!run || !item || entry?.state !== 'issue')
+        throw new ModuleRequestError('VERSION_CONFLICT');
       if (!!entry.solvedAt !== change.solved) {
         if (entry.version !== change.version) throw new ModuleRequestError('VERSION_CONFLICT');
-        run!.entries.set(item.id, {
-          ...entry,
-          version: entry.version + 1,
-          ...(change.solved
-            ? { solvedBy: 'Demo Admin', solvedAt: new Date().toISOString() }
-            : unsolved),
-        });
+        const { byName, at } = me();
+        const solved = change.solved ? { solvedBy: byName, solvedAt: at } : unsolved;
+        record(
+          run,
+          item.id,
+          { ...entry, ...solved, version: entry.version + 1 },
+          { action: change.solved ? 'solved' : 'reopened', note: '' },
+        );
       }
       return view(item, run, list);
     },

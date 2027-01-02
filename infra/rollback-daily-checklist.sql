@@ -1,7 +1,8 @@
 -- Rolls back migration 202701020003_daily_checklist.sql. Go back to the older frontend FIRST; that
 -- alone hides the module, and the tables can then stay. Run this file only to remove them as well.
 -- It stops when there are lists, because their records would be lost: make a backup and empty the
--- three checklist tables on purpose first. Run infra/rollback-checklist-problems.sql before it. Access to the module is removed; no other module changes.
+-- three checklist tables on purpose first. Run infra/rollback-checklist-checks.sql and then
+-- infra/rollback-checklist-problems.sql before it. Access to the module is removed; no other module changes.
 begin;
 do $$begin
  if exists(select 1 from workstel_private.schema_migrations where version='202701020004') then raise exception 'Run infra/rollback-checklist-problems.sql first; nothing was removed';end if;

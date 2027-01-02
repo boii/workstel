@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ActionMenu from '../../../shared/action-menu.vue';
-import ModuleDialog from '../../../shared/module-dialog.vue';
 import ModulePage from '../../../shared/ModulePage.vue';
 import UndoSnackbar from '../../../shared/undo-snackbar.vue';
 import { useOptimisticArchive, useUndoNotice } from '../../../core/use-optimistic-archive';
@@ -11,17 +10,21 @@ import type { ModuleAssignment } from '../../../core/module-access';
 import ChecklistCard from '../components/ChecklistCard.vue';
 import OpenProblems from '../components/OpenProblems.vue';
 import ListForm from '../components/ListForm.vue';
-import ProblemForm from '../components/ProblemForm.vue';
-import {
-  errorMessage,
-  formatDay,
-  formatTime,
-  useChecklistMessages,
-} from '../composables/useChecklistMessages';
+import NoteForm from '../components/NoteForm.vue';
+import TaskDialog from '../components/TaskDialog.vue';
+import { errorMessage, formatDay, useChecklistMessages } from '../composables/useChecklistMessages';
 import { createDemoChecklistApi, demoDepartments, demoHotelId } from '../demo-api';
 import { createLiveChecklistApi } from '../live-api';
 import manifest from '../manifest';
-import type { DayItem, DayList, ItemState, ListInput, OpenProblem } from '../types';
+import type {
+  CheckAction,
+  DayItem,
+  DayList,
+  HistoryEntry,
+  ItemState,
+  ListInput,
+  OpenProblem,
+} from '../types';
 import { addDays, canFillIn, hotelToday, toggled } from '../validation';
 import '../styles.css';
 
@@ -83,10 +86,12 @@ let reloadAfterSaves = false;
 
 const formOpen = ref(false);
 const editing = ref<DayList | null>(null);
-const problemOpen = ref(false);
-const problem = ref<{ list: DayList; item: DayItem } | null>(null);
-const untickOpen = ref(false);
-const unticking = ref<{ list: DayList; item: DayItem; day: string } | null>(null);
+/** The task of the two dialogs below, as it was on the screen when the first one opened. */
+const task = ref<{ list: DayList; item: DayItem; day: string } | null>(null);
+const taskOpen = ref(false);
+const noteOpen = ref(false);
+/** The note asks for the work again instead of reporting a problem. */
+const redoing = ref(false);
 
 /** A quiet reload leaves the page as it is until the answer arrives, and ignores a failure. */
 async function load(quiet = false) {
@@ -131,7 +136,7 @@ watch([hotelId, chosenDay, showArchived], () => void load(), { immediate: true }
 
 // Colleagues fill in the same lists, so the page keeps up with them while it is in view.
 function refresh() {
-  const dialog = formOpen.value || problemOpen.value || untickOpen.value;
+  const dialog = formOpen.value || taskOpen.value || noteOpen.value;
   if (document.visibilityState === 'visible' && !dialog) void load(true);
 }
 let poll: number | undefined;
@@ -207,7 +212,8 @@ const saveError = (error: unknown) =>
   error instanceof ModuleRequestError && error.code === 'VERSION_CONFLICT'
     ? messages.value.itemChanged
     : errorMessage(messages.value, error);
-async function toggle(list: DayList, item: DayItem, onDay = day.value) {
+async function toggle(list: DayList, item: DayItem) {
+  const onDay = day.value;
   if (saving.value.has(item.id)) return;
   const before = { ...item };
   const next = toggled(item);
@@ -219,6 +225,9 @@ async function toggle(list: DayList, item: DayItem, onDay = day.value) {
     at: null,
     solvedBy: '',
     solvedAt: null,
+    redoBy: '',
+    redoAt: null,
+    redoNote: '',
   });
   try {
     await setItem(list, before, onDay, next.state, next.note);
@@ -229,22 +238,63 @@ async function toggle(list: DayList, item: DayItem, onDay = day.value) {
   }
 }
 
-function askUntick(list: DayList, item: DayItem) {
-  unticking.value = { list, item, day: day.value };
-  untickOpen.value = true;
+function openTask(list: DayList, item: DayItem) {
+  task.value = { list, item: { ...item }, day: day.value };
+  taskOpen.value = true;
 }
-const untickText = computed(() => {
-  const { byName, at } = unticking.value?.item ?? {};
-  if (!at) return '';
-  // Without the date, which stands with the task.
-  const time = formatTime(at, hotelToday(new Date(at)));
-  return messages.value.untickBody.replace('{time}', time).replace('{name}', () => byName || '—');
-});
-function untick() {
-  const { list, item, day: onDay } = unticking.value!;
-  // First the save, so that the reload after closing knows about it.
-  void toggle(list, item, onDay);
-  untickOpen.value = false;
+/** The note takes the place of the choices, if those are open. */
+function openNote(redo: boolean) {
+  redoing.value = redo;
+  noteOpen.value = true;
+  taskOpen.value = false;
+}
+function report(list: DayList, item: DayItem) {
+  task.value = { list, item: { ...item }, day: day.value };
+  openNote(false);
+}
+function loadHistory(signal: AbortSignal): Promise<HistoryEntry[]> {
+  const { list, item, day: onDay } = task.value!;
+  return api.itemHistory(hotelId.value, { listId: list.id, day: onDay, itemId: item.id }, signal);
+}
+const checkItem = (
+  { list, item, day: onDay }: NonNullable<typeof task.value>,
+  action: CheckAction,
+  note = '',
+) =>
+  save(item.id, async () => {
+    const change = { listId: list.id, day: onDay, itemId: item.id, action, note };
+    const saved = await api.checkItem(hotelId.value, { ...change, version: item.version });
+    place(list.id, onDay, saved);
+    return saved;
+  });
+async function check(action: CheckAction) {
+  const about = task.value!;
+  const item = await checkItem(about, action);
+  if (action === 'checked')
+    showNotice(messages.value.nowChecked, () => void undoCheck({ ...about, item }));
+  else showNotice(messages.value.checkTakenBack);
+}
+async function undoCheck(about: NonNullable<typeof task.value>) {
+  showNotice('');
+  try {
+    await checkItem(about, 'unchecked');
+    showNotice(messages.value.checkTakenBack);
+  } catch (error) {
+    showNotice(saveError(error));
+    await load(true);
+  }
+}
+async function saveNote(action: ItemState | 'redo', note: string) {
+  const { list, item, day: onDay } = task.value!;
+  if (action === 'redo') {
+    await checkItem(task.value!, 'redo', note);
+    showNotice(messages.value.redoAsked);
+    return;
+  }
+  // Saving the same note would say "saved", while a solved problem stays solved.
+  if (action === item.state && note === item.note) return;
+  await setItem(list, item, onDay, action, note);
+  showNotice(action === 'issue' ? messages.value.problemSaved : messages.value.problemRemoved);
 }
 
 const markProblem = ({ id, listId, day, version }: OpenProblem, solved: boolean) =>
@@ -288,20 +338,6 @@ async function reopen(problem: OpenProblem) {
   }
   await load(true);
 }
-let problemDay = '';
-function openProblem(list: DayList, item: DayItem) {
-  problem.value = { list, item: { ...item } };
-  problemDay = day.value;
-  problemOpen.value = true;
-}
-async function saveProblem(state: ItemState, note: string) {
-  const { list, item } = problem.value!;
-  // Saving the same note would say "saved", while a solved problem stays solved.
-  if (state === item.state && note === item.note) return;
-  await setItem(list, item, problemDay, state, note);
-  showNotice(state === 'issue' ? messages.value.problemSaved : messages.value.problemRemoved);
-}
-
 function openForm(list: DayList | null = null) {
   editing.value = list;
   formOpen.value = true;
@@ -313,7 +349,7 @@ async function saveList(input: ListInput) {
   await load(true);
 }
 // After a dialog closes, catch up with what colleagues did meanwhile.
-watch([formOpen, problemOpen, untickOpen], refresh);
+watch([formOpen, taskOpen, noteOpen], refresh);
 const { toggle: toggleArchive } = useOptimisticArchive({
   rows: lists,
   statusFilter: () => (showArchived.value ? 'all' : 'active'),
@@ -477,8 +513,8 @@ const { toggle: toggleArchive } = useOptimisticArchive({
           :busy="saving"
           @update:open="opened[list.id] = $event"
           @toggle="toggle(list, $event)"
-          @untick="askUntick(list, $event)"
-          @report="openProblem(list, $event)"
+          @details="openTask(list, $event)"
+          @report="report(list, $event)"
         >
           <template
             v-if="isToday && can(list.departmentId, 'canManage')"
@@ -506,21 +542,22 @@ const { toggle: toggleArchive } = useOptimisticArchive({
       :departments="manageableDepartments"
       :save="saveList"
     />
-    <ProblemForm
-      v-model="problemOpen"
-      :item="problem?.item ?? null"
-      :save="saveProblem"
+    <TaskDialog
+      v-model="taskOpen"
+      :item="task?.item ?? null"
+      :day="task?.day ?? day"
+      :editable="!!task && editable(task.list)"
+      :load="loadHistory"
+      :check="check"
+      @redo="openNote(true)"
+      @report="openNote(false)"
     />
-    <ModuleDialog
-      v-model="untickOpen"
-      :title="messages.untickTitle"
-      :subtitle="unticking?.item.text"
-      :confirm-label="messages.untick"
-      :cancel-label="messages.keepTick"
-      @confirm="untick"
-    >
-      <p>{{ untickText }}</p>
-    </ModuleDialog>
+    <NoteForm
+      v-model="noteOpen"
+      :item="task?.item ?? null"
+      :redo="redoing"
+      :save="saveNote"
+    />
     <UndoSnackbar
       :message="notice"
       :undo="undoAction"
