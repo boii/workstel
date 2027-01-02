@@ -7,7 +7,7 @@ import { makeSessionHandler } from '../../backend/auth/session';
 import { confirmPassword } from './confirm-password';
 import { createSessionFetch } from './sessionFetch';
 import { cookieMarker, readUser, sessionId, sharedSession } from './shared-session';
-import { createAuthStorage } from './storage';
+import { createAuthStorage, takeAccessToken } from './storage';
 
 // The SDK connects tabs only in a browser. Node has the same BroadcastChannel.
 Object.assign(globalThis, { window: {}, document: { visibilityState: 'hidden' } });
@@ -64,8 +64,8 @@ function browser() {
     authService,
   );
 
-  /** `delay`: how long this tab waits for the answer that carries a session from the cookie. */
-  function tab(delay = 0) {
+  /** How long this tab waits for a session from the cookie, and for the answer to signing out. */
+  function tab(delay = 0, leavingDelay = 0) {
     const network: typeof fetch = async (input, init) => {
       const url = String(input);
       if (!url.startsWith('/api/session')) return authService(input, init);
@@ -74,15 +74,17 @@ function browser() {
       headers.set('Cookie', cookie);
       const response = await handler(new Request(origin + url, { ...init, headers }));
       if (url.includes('grant_type=refresh_token')) await wait(delay);
+      if (init?.method === 'DELETE') await wait(leavingDelay);
       // As in a browser: an answer sets the cookie when it arrives, also when it is late.
       const saved = response.headers.get('set-cookie');
       if (saved) cookie = saved.includes('Max-Age=0') ? '' : saved.split(';')[0];
       return response;
     };
+    const storage = createAuthStorage();
     const client = createClient(service, 'public-key', {
       global: { fetch: createSessionFetch(service, network) },
       auth: {
-        storage: createAuthStorage(),
+        storage,
         storageKey: channel,
         autoRefreshToken: false,
         detectSessionInUrl: false,
@@ -103,9 +105,13 @@ function browser() {
       const verified = await shared.verify(session, wanted, async () => 'loaded');
       if (wanted()) screen = verified?.user.email ?? '';
     }
-    client.auth.onAuthStateChange((_event, session) => {
+    client.auth.onAuthStateChange((event, session) => {
       if (!listening || (session && shared.signingOut())) return;
-      queueMicrotask(() => void synchronize(session));
+      queueMicrotask(() => {
+        const held = event === 'SIGNED_OUT' ? takeAccessToken(storage, channel) : undefined;
+        if (held) alive.delete(sessionId(held)!);
+        void synchronize(session);
+      });
     });
     const own = async () =>
       sessionId((await client.auth.getSession()).data.session?.access_token) ?? null;
@@ -227,6 +233,24 @@ test('signing out in a tab that missed the new sign-in signs every tab out for g
   await settle();
   assert.deepEqual(shared.alive(), []);
   assert.ok([first, asleep].every((each) => each.screen() === ''));
+  const reopened = shared.tab();
+  await reopened.restore();
+  assert.equal(await reopened.own(), null);
+});
+
+test('signing out in one tab while another gets its new session leaves nobody signed in', async () => {
+  const shared = browser();
+  const confirming = shared.tab();
+  const leaving = shared.tab(0, 60);
+  const third = shared.tab(120);
+  await confirming.signIn();
+  await wait(200);
+  const left = leaving.signOut();
+  assert.equal(await confirming.confirm(), 'confirmed', 'the news has not arrived yet');
+  await left;
+  await wait(200);
+  assert.deepEqual(shared.alive(), []);
+  assert.ok([confirming, leaving, third].every((each) => each.screen() === ''));
   const reopened = shared.tab();
   await reopened.restore();
   assert.equal(await reopened.own(), null);

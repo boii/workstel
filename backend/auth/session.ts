@@ -99,6 +99,9 @@ export function makeSessionHandler(
           cookie('', 0);
         }
       }
+      // One limit for the whole request: signing out makes up to three calls, and the browser
+      // must still receive the answer that clears the cookie.
+      const signal = AbortSignal.timeout(15000);
       async function auth(path: string, body?: unknown, authorization?: string) {
         const result = await fetcher(upstream.origin + '/auth/v1/' + path, {
           method: 'POST',
@@ -110,7 +113,7 @@ export function makeSessionHandler(
           body: body === undefined ? undefined : JSON.stringify(body),
           // Workers supports manual/follow only; reject redirects without forwarding credentials.
           redirect: 'manual',
-          signal: AbortSignal.timeout(15000),
+          signal,
         });
         if (result.status >= 300 && result.status < 400) throw Error('UpstreamRedirect');
         if (!result.ok) console.warn('Session Auth upstream status', result.status);

@@ -113,8 +113,10 @@ test('logout clears the cookie and revokes the upstream session; transient failu
 });
 test('SEC-23: logout also ends the session in the cookie when the tab still holds an older one', async () => {
   const calls: string[] = [];
+  const limits = new Set<unknown>();
   let refreshed = 200;
   const handler = makeSessionHandler(config, async (url, init) => {
+    limits.add(init?.signal);
     if (String(url).includes('/logout')) {
       calls.push(new Headers(init?.headers).get('authorization')!);
       return new Response(null, { status: 204 });
@@ -126,12 +128,14 @@ test('SEC-23: logout also ends the session in the cookie when the tab still hold
     return Response.json(refreshed === 200 ? session() : {}, { status: refreshed });
   });
   const cookie = (await handler(request())).headers.get('set-cookie')!.split(';')[0];
+  limits.clear();
   const logout = () => handler(request('', cookie, {}, 'DELETE'));
   const result = await logout();
   assert.equal(result.status, 200);
   assert.equal(await result.text(), '{}', 'no credentials in the answer');
   assert.ok(result.headers.get('set-cookie')?.includes('Max-Age=0'));
   assert.deepEqual(calls.splice(0), ['Bearer access', 'refresh', 'Bearer access-token']);
+  assert.equal(limits.size, 1, 'the three calls share one time limit');
   refreshed = 400;
   assert.equal((await logout()).status, 200, 'the same session has already ended');
   assert.deepEqual(calls.splice(0), ['Bearer access', 'refresh']);

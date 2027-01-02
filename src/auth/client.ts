@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient, SupportedStorage } from '@supabase/supabase-js';
 import { runtime } from '../config/runtime';
-import { createAuthStorage } from './storage';
+import { createAuthStorage, takeAccessToken } from './storage';
 import { createSessionFetch } from './sessionFetch';
 const storageKey = 'workstel-auth';
 let client: SupabaseClient | undefined;
@@ -22,7 +22,7 @@ export function getSupabase(): SupabaseClient {
     });
   return client;
 }
-/** Drops this tab's session from memory, without telling the service or the other tabs. */
-export function forgetSession(): void {
-  void storage?.removeItem(storageKey);
+/** Drops this tab's session from memory and returns its token; tells nobody else. */
+export function forgetSession(): string | undefined {
+  return storage && takeAccessToken(storage, storageKey);
 }

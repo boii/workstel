@@ -21,10 +21,16 @@ signs out every tab when it meets a session that has ended. A tab takes the sess
 cookie when the event is about another session, or when the service no longer accepts its own.
 The second case also covers a tab that was asleep and missed the event; until somebody returns
 to it, or its token expires, it still holds the ended session. Signing out ends the session
-of the tab and the one in the cookie, which can be newer. So an answer that arrives late can
-only bring back the cookie of a session that has ended. A new sign-in waits for the sign-out
-before it. Known remainder: two confirmations at the same moment in two tabs can leave one
-unused session at the sign-in service, without a cookie.
+of the tab and the one in the cookie, which can be newer, and every other tab then ends the
+session it holds. So an answer that arrives late can only bring back the cookie of a session
+that has ended. A new sign-in waits for the sign-out before it.
+
+Known remainders:
+
+- Two confirmations at the same moment in two tabs can leave one unused session at the
+  sign-in service, without a cookie.
+- If the browser is offline or the sign-in service fails during a sign-out, the cookie or the
+  session can stay. The screen does not say so.
 
 Existing access tokens retain their Auth-issued expiry. Closing a tab does not
 sign out. Staff must explicitly sign out on shared devices.
