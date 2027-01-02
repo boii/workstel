@@ -32,7 +32,8 @@ on a channel of its own.
 Known remainders:
 
 - Two confirmations at the same moment in two tabs can leave one unused session at the
-  sign-in service, without a cookie.
+  sign-in service, without a cookie. Two other rare sequences of a confirmation and a sign-out
+  can do the same.
 - If the browser is offline or the sign-in service fails during a sign-out, the cookie or the
   session can stay. The screen does not say so.
 

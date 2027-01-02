@@ -126,7 +126,8 @@ export function sharedSession(
      * sent the event because a tab could not restore its session; that session stays valid.
      */
     signedOutElsewhere: () => {
-      // Signing out takes at most 20 seconds. An older message is from a tab that was closed.
+      // Signing out usually takes under 20 seconds, and longer when a token is renewed first. A
+      // message older than this is most likely from a tab that was closed.
       const left = Date.now() - leavingElsewhere < 30000;
       leavingElsewhere = 0;
       return left;
