@@ -75,10 +75,12 @@ test('SEC-06: only the listed files use browser storage', () => {
   const users = appFiles.filter((path) =>
     /\b(?:localStorage|sessionStorage|indexedDB|caches\.open)\b|document\.cookie/.test(read(path)),
   );
-  // Language, interface preferences, and the short-lived sign-in verifier (never a token).
+  // Language, interface preferences, the short-lived sign-in verifier (never a token), and
+  // whether a sign-out still has to be finished (`started` or `failed`, without an account).
   // Add a file only when what it stores is neither a secret nor operational data.
   assert.deepEqual(users.sort(), [
     'src/auth/client.ts',
+    'src/auth/sign-out-mark.ts',
     'src/core/use-persisted-ref.ts',
     'src/i18n/index.ts',
   ]);

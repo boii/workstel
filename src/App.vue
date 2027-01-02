@@ -517,7 +517,11 @@ function logout() {
             ></v-alert
           >
           <v-alert
-            v-if="!runtime.demo && (auth.failure.value || !runtime.configured)"
+            v-if="
+              !runtime.demo &&
+              !auth.signOutUnfinished.value &&
+              (auth.failure.value || !runtime.configured)
+            "
             type="info"
             variant="tonal"
             density="compact"

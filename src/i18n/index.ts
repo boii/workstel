@@ -43,7 +43,7 @@ export const english = {
   signOut: 'Sign out',
   signOutUnfinished: 'You are not fully signed out',
   signOutUnfinishedHelp:
-    'The server could not be reached, so your account can still be opened on this device. Check the internet connection, then try again.',
+    'The server could not be reached, so your account may still be open on this device. Check the internet connection, then try again.',
   signOutAgain: 'Sign out again',
   demoMode: 'DEMO MODE',
   createTask: 'Create task',
@@ -396,7 +396,7 @@ export const indonesian: Record<MessageKey, string> = {
   signOut: 'Keluar',
   signOutUnfinished: 'Anda belum sepenuhnya keluar',
   signOutUnfinishedHelp:
-    'Server tidak bisa dihubungi, jadi akun Anda masih bisa dibuka di perangkat ini. Periksa internet, lalu coba lagi.',
+    'Server tidak bisa dihubungi, jadi akun Anda mungkin masih bisa dibuka di perangkat ini. Periksa internet, lalu coba lagi.',
   signOutAgain: 'Keluar lagi',
   demoMode: 'MODE DEMO',
   createTask: 'Buat tugas',

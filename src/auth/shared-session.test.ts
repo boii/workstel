@@ -7,6 +7,7 @@ import { makeSessionHandler } from '../../backend/auth/session';
 import { confirmPassword } from './confirm-password';
 import { createSessionFetch, endCookieSession } from './sessionFetch';
 import { cookieMarker, readUser, sessionId, sharedSession } from './shared-session';
+import { signOutMark } from './sign-out-mark';
 import { createAuthStorage, takeAccessToken } from './storage';
 
 // The SDK connects tabs only in a browser. Node has the same BroadcastChannel.
@@ -27,6 +28,12 @@ let tokens = 0;
 function browser() {
   const channel = 'test-' + ++browsers;
   const alive = new Set<string>();
+  const saved = new Map<string, string>();
+  const localStorage = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void saved.set(key, value),
+    removeItem: (key: string) => void saved.delete(key),
+  } as Storage;
   let cookie = '';
   let count = 0;
   let requests = 0;
@@ -100,6 +107,7 @@ function browser() {
       (token) => readUser(service, 'public-key', token, network),
       channel + '-sign-out',
       () => endCookieSession(service, network),
+      signOutMark(() => localStorage),
     );
     opened.push(shared.close);
     // The same steps as useAuth, without the workspace access.
@@ -146,6 +154,12 @@ function browser() {
         channelToOthers.close();
       },
       restore: () => client.auth.refreshSession(cookieMarker),
+      /** Loading the page: a sign-out that is left comes before the session in the cookie. */
+      open: async () => {
+        if (shared.signOutLeft()) await signOut().catch(() => undefined);
+        if (!shared.signOutLeft()) await client.auth.refreshSession(cookieMarker);
+      },
+      signOutLeft: shared.signOutLeft,
       signIn: async () => {
         await shared.signedOut();
         await client.auth.signInWithPassword({ email, password });
@@ -329,9 +343,41 @@ test('signing out without internet fails, and signing out again ends the session
   assert.deepEqual(shared.alive(), ['s1']);
   await tab.signOut();
   assert.deepEqual(shared.alive(), []);
+  assert.equal(tab.signOutLeft(), false);
   const reopened = shared.tab();
   await reopened.restore();
   assert.equal(await reopened.own(), null);
+});
+
+test('a sign-out that failed is finished before the session in the cookie is used', async () => {
+  const shared = browser();
+  const [first, second] = [0, 0].map(() => shared.tab());
+  await first.signIn();
+  await settle();
+  shared.goOffline(true);
+  await assert.rejects(first.signOut());
+  await settle();
+  shared.goOffline(false);
+  // The other tab still tells about the session that somebody wanted to end.
+  await second.returnTo();
+  await settle();
+  assert.equal(first.screen(), '', 'another tab does not sign this one in again');
+  shared.goOffline(true);
+  const offline = shared.tab();
+  await offline.open();
+  assert.equal(offline.signOutLeft(), true);
+  assert.equal(await offline.own(), null);
+  shared.goOffline(false);
+  assert.deepEqual(shared.alive(), ['s1']);
+  const online = shared.tab();
+  await online.open();
+  await settle();
+  assert.deepEqual(shared.alive(), []);
+  assert.equal(await online.own(), null);
+  assert.equal(first.signOutLeft(), false, 'every tab knows that it is finished');
+  await first.signIn();
+  await settle();
+  assert.equal(first.screen(), email, 'a new sign-in works again');
 });
 
 test('a service that refuses every session ends on the sign-in page, without a loop', async () => {

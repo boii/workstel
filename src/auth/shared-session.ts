@@ -1,4 +1,5 @@
 import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
+import type { signOutMark } from './sign-out-mark';
 
 /** Stands for the refresh token in the HttpOnly cookie; it is never a credential itself. */
 export const cookieMarker = { refresh_token: 'http-only-session' };
@@ -49,6 +50,7 @@ export function sharedSession(
   channelName: string,
   /** Ends the session in the cookie. The SDK asks for that only while it holds a session itself. */
   endCookieSession: () => Promise<void>,
+  mark: ReturnType<typeof signOutMark>,
 ) {
   /** Tells the other tabs that somebody signs out; the SDK's SIGNED_OUT has other causes too. */
   const signOuts = new BroadcastChannel(channelName);
@@ -106,12 +108,14 @@ export function sharedSession(
   /**
    * /api/session also ends the session in the cookie, so this does not wait for a renewal.
    * Rejects when the service could not be reached. The cookie then still holds the session, and
-   * calling this again ends it, also after this tab has dropped its own.
+   * calling this again ends it, also after this tab has dropped its own. The mark stays until
+   * then, for the other tabs and for loading the page again.
    */
   async function signOut(): Promise<void> {
     const previous = leaving;
     const run = (async () => {
       await previous?.catch(() => undefined);
+      if (!mark.get()) mark.set('started');
       signOuts.postMessage(null);
       const held = await token();
       const { error } = await client.auth.signOut({ scope: 'local' });
@@ -121,6 +125,10 @@ export function sharedSession(
     leaving = run;
     try {
       await run;
+      mark.set(null);
+    } catch (error) {
+      mark.set('failed');
+      throw error;
     } finally {
       if (leaving === run) leaving = undefined;
     }
@@ -129,7 +137,10 @@ export function sharedSession(
   return {
     verify,
     signOut,
-    signingOut: () => leaving !== undefined,
+    /** Whether a session must not be used now: this tab signs out, or a sign-out has failed. */
+    signingOut: () => leaving !== undefined || mark.get() === 'failed',
+    /** Whether a sign-out has to be finished before anybody signs in or a session is restored. */
+    signOutLeft: () => mark.get() !== null,
     /**
      * For a SIGNED_OUT event: whether somebody signed out in another tab. False when the SDK
      * sent the event because a tab could not restore its session; that session stays valid.

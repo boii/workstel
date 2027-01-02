@@ -29,14 +29,21 @@ SDK also reports a sign-out when a tab cannot restore its session, for example a
 requests. That must not end the session of the other tabs, so a tab announces a real sign-out
 on a channel of its own.
 
+A sign-out that did not reach the server is not forgotten. The browser keeps a mark,
+`workstel.sign-out` in localStorage (`src/auth/sign-out-mark.ts`), from the start of a sign-out
+until the server has done it. It holds `started` or `failed` and no account or session data.
+After a failure every open tab signs out, says that it is not finished and offers to sign out
+again. Loading the page and a new sign-in, also with Google, first finish the sign-out; while
+that fails, no session is restored and no new sign-in starts. Where the browser refuses
+localStorage, only the tab itself remembers it.
+
 Known remainders:
 
 - Two confirmations at the same moment in two tabs can leave one unused session at the
   sign-in service, without a cookie. Two other rare sequences of a confirmation and a sign-out
   can do the same.
-- If the browser is offline during a sign-out, the cookie and its session stay. The screen signs
-  out, says that it is not finished and offers to sign out again; a new sign-in in that page first
-  finishes it. Closing the page before that leaves the session in the browser.
+- If the browser is offline during a sign-out, the cookie and its session stay until the browser
+  reaches the server again and somebody opens Workstel in it. The page does not use that session.
 - If only the sign-in service fails, the cookie is cleared and its session can stay there, unused.
 
 Existing access tokens retain their Auth-issued expiry. Closing a tab does not

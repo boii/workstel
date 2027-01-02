@@ -4,6 +4,7 @@ import { forgetSession, getSupabase } from './client';
 import { confirmPassword as confirmAccountPassword, endSession } from './confirm-password';
 import { endCookieSession } from './sessionFetch';
 import { cookieMarker, readUser, sharedSession } from './shared-session';
+import { signOutMark, signOutMarkKey } from './sign-out-mark';
 import { runtime } from '../config/runtime';
 import { noModuleAccess, parseModuleAccess } from '../core/module-access';
 import type { ModuleAccess } from '../core/module-access';
@@ -32,18 +33,20 @@ export function useAuth() {
     /** Signed in without workspace access, but allowed to use Casual Attendance self check-in.
      * The account has no staff_access; every self check-in RPC checks its link on the server. */
     attendanceOnly = ref(false),
-    /** Signing out did not reach the server, so loading the page again would sign in again. */
+    /** Signing out here or in another tab did not reach the server, so it has to be repeated. */
     signOutUnfinished = ref(false),
     signingOut = ref(false);
   let generation = 0;
   let stop: (() => void) | undefined;
   let shared: ReturnType<typeof sharedSession> | undefined;
+  const mark = signOutMark();
   const tab = () =>
     (shared ??= sharedSession(
       getSupabase(),
       (token) => readUser(runtime.supabaseUrl, runtime.anonKey, token),
       'workstel-sign-out',
       () => endCookieSession(runtime.supabaseUrl),
+      mark,
     ));
   async function synchronize(session: Session | null) {
     const current = ++generation;
@@ -79,7 +82,6 @@ export function useAuth() {
         if (current !== generation) return;
         const linked = self.error ? undefined : self.data?.data?.linked;
         attendanceOnly.value = typeof linked === 'boolean';
-        signOutUnfinished.value = false;
         email.value = attendanceOnly.value ? (user.email ?? '') : '';
         failure.value = attendanceOnly.value ? null : 'accessDenied';
         return;
@@ -107,7 +109,6 @@ export function useAuth() {
       vaultReady.value = data.meta?.vaultPolicy === 'private-v1';
       email.value = user.email ?? '';
       failure.value = null;
-      signOutUnfinished.value = false;
       authenticated.value = true;
     } catch {
       if (current === generation) {
@@ -144,10 +145,8 @@ export function useAuth() {
     const { data } = client.auth.onAuthStateChange((event, session) => {
       // Password sign-in synchronizes once below; token refresh still rechecks access.
       if (busy.value && (event === 'SIGNED_IN' || restoring.value)) return;
-      // This tab is signing out, which also ends a session that still arrives.
+      // A session that still arrives while somebody signs out, or after that has failed.
       if (session && tab().signingOut()) return;
-      // A late renewal of the session that somebody wanted to end.
-      if (event === 'TOKEN_REFRESHED' && signOutUnfinished.value) return;
       queueMicrotask(() => {
         // Another tab can send this too; the SDK then still holds a session here. When somebody
         // signed out there, it can be newer than the one that tab has ended, so end it as well.
@@ -159,11 +158,19 @@ export function useAuth() {
         void synchronize(session);
       });
     });
-    stop = () => data.subscription.unsubscribe();
+    window.addEventListener('storage', followSignOut);
+    stop = () => {
+      data.subscription.unsubscribe();
+      window.removeEventListener('storage', followSignOut);
+    };
     // Sign-in options only matter on the sign-in page, so they load alongside the session
     // restore instead of after it.
     const settingsLoaded = loadSignInSettings();
     try {
+      if (!(await finishSignOut())) {
+        if (!(await settingsLoaded)) failure.value = 'authUnavailable';
+        return;
+      }
       // INITIAL_SESSION may already contain an OAuth callback session. Otherwise restore
       // via the server cookie; the marker is never a real refresh credential.
       const initial = await client.auth.getSession();
@@ -183,10 +190,24 @@ export function useAuth() {
     }
     // The initial auth event also handles OAuth callbacks and token expiry.
   }
-  /** A new sign-in replaces the cookie, so an earlier sign-out comes first. */
-  async function finishSignOut() {
+  /** A sign-out that failed in another tab counts here too, and so does finishing it there. */
+  function followSignOut({ key }: StorageEvent) {
+    if (key !== null && key !== signOutMarkKey) return;
+    const failed = mark.get() === 'failed';
+    if (failed && !signOutUnfinished.value) {
+      forgetSession();
+      void synchronize(null);
+    }
+    signOutUnfinished.value = failed;
+  }
+  /**
+   * An earlier sign-out comes before a new sign-in, which replaces the cookie, and before the
+   * session in the cookie is used again. False when it still fails; the page then says so.
+   */
+  async function finishSignOut(): Promise<boolean> {
     await tab().signedOut();
-    if (signOutUnfinished.value) await signOut();
+    if (tab().signOutLeft()) await signOut();
+    return !tab().signOutLeft();
   }
   async function signIn(email: string, password: string) {
     if (busy.value) return;
@@ -197,7 +218,7 @@ export function useAuth() {
     busy.value = true;
     failure.value = null;
     try {
-      await finishSignOut();
+      if (!(await finishSignOut())) return;
       const { data, error } = await getSupabase().auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -225,7 +246,10 @@ export function useAuth() {
     busy.value = true;
     failure.value = null;
     try {
-      await finishSignOut();
+      if (!(await finishSignOut())) {
+        busy.value = false;
+        return;
+      }
       const { error } = await getSupabase().auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -259,6 +283,8 @@ export function useAuth() {
     try {
       if (runtime.configured) await tab().signOut();
       signOutUnfinished.value = false;
+      // The page was opened without internet, so it does not know yet how to sign in.
+      if (failure.value === 'authUnavailable' && (await loadSignInSettings())) failure.value = null;
     } catch {
       forgetSession();
       signOutUnfinished.value = true;

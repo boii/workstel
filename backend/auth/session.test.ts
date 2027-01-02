@@ -50,8 +50,10 @@ test('login and refresh use authenticated encrypted cookies without exposing ref
   assert.equal(JSON.parse(text).refresh_token, 'http-only-session');
   assert.equal(login.headers.get('cache-control'), 'no-store, max-age=0');
   const cookie = login.headers.get('set-cookie')!;
-  for (const attribute of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/', 'Max-Age=43200'])
+  for (const attribute of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/'])
     assert.ok(cookie.includes(attribute));
+  // Twelve hours from the request, so one second less when the clock ticked meanwhile.
+  assert.match(cookie, /Max-Age=43(?:200|199)(?:;|$)/);
   assert.ok(!cookie.includes('server-refresh-secret'));
   const restored = await handler(
     request('refresh_token', cookie.split(';')[0], { refresh_token: 'attacker-supplied' }),
