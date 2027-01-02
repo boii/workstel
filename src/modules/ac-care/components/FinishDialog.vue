@@ -69,7 +69,6 @@ async function confirm() {
       type="warning"
       variant="tonal"
       role="alert"
-      class="ac-warning"
       >{{ messages[blockedKeys[blocked]] }}</v-alert
     >
     <template v-else

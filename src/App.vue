@@ -505,11 +505,11 @@ function logout() {
             variant="tonal"
             role="alert"
             class="mt-4"
-            :title="t('signOutUnfinished')"
-            ><p>{{ t('signOutUnfinishedHelp') }}</p>
+            ><strong>{{ t('signOutUnfinished') }}</strong>
+            <p>{{ t('signOutUnfinishedHelp') }}</p>
             <v-btn
               class="mt-3"
-              variant="outlined"
+              variant="tonal"
               prepend-icon="mdi-logout"
               :loading="auth.signingOut.value"
               @click="auth.signOut()"
