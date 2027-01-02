@@ -66,6 +66,8 @@ let controller: AbortController | null = null;
 // Counts the starts and ends of saves. A quiet reload that overlapped one may hold old data, also
 // when the save is still running at the end.
 let saves = 0;
+/** A reload was dropped because of a running save, so the last save to end starts it again. */
+let reloadAfterSaves = false;
 
 const formOpen = ref(false);
 const editing = ref<DayList | null>(null);
@@ -92,7 +94,8 @@ async function load(quiet = false) {
     );
     if (signal.aborted) return;
     if (quiet && (saves !== savesBefore || saving.value.size)) {
-      if (!saving.value.size) void load(true);
+      if (saving.value.size) reloadAfterSaves = true;
+      else void load(true);
       return;
     }
     if (day.value && !chosenDay.value && result.today !== today.value)
@@ -186,6 +189,10 @@ async function setItem(
   } finally {
     saves++;
     saving.value.delete(item.id);
+    if (reloadAfterSaves && !saving.value.size) {
+      reloadAfterSaves = false;
+      void load(true);
+    }
   }
 }
 async function toggle(list: DayList, item: DayItem) {
