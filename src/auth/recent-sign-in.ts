@@ -29,14 +29,17 @@ export const needsRecentSignIn = (error: unknown) =>
 
 /**
  * Runs an action that needs a recent sign-in (SEC-23). When the server refuses it for that reason,
- * this asks for one and runs the action once more, from its start. Cancelling, or a second
- * refusal, throws the server's error, so the caller ends as with any failed action.
+ * this asks for one and runs the action once more, from its start. Cancelling, a second refusal, or
+ * leaving the page before the refusal throws the server's error, so the caller ends as with any
+ * failed action.
  */
 export async function withRecentSignIn<T>(action: () => Promise<T>): Promise<T> {
+  const page = globalThis.location?.pathname;
   try {
     return await action();
   } catch (error) {
-    if (!needsRecentSignIn(error) || !(await confirmSignIn())) throw error;
+    if (!needsRecentSignIn(error) || globalThis.location?.pathname !== page) throw error;
+    if (!(await confirmSignIn())) throw error;
     return action();
   }
 }

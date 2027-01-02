@@ -128,7 +128,8 @@ Rule: SEC-23.
 A change that needs a recent sign-in used to end with "Sign in again", which signed the person out. They then had to come back and repeat the change. The owner approved asking for the password where the person is.
 
 - **One window.** Users, changing a password and Password Vault ask in the same window. After the right password the change runs once more, from its start, so it reads the rights again. A second refusal ends with a message.
-- **Cancelling saves nothing.** The screen shows the stored rights again. Leaving the page or the end of the session cancels too.
+- **Cancelling saves nothing.** The screen shows the stored rights again. Leaving the page, the end of the session or another account in the same browser cancels too.
+- **One session stays.** The new sign-in replaces the session of this browser, and the replaced one is ended. Other tabs move to the new one; other devices stay signed in. Signing out while the password is being checked wins: nobody is signed in afterwards.
 - **The limits stay:** 10 minutes, and 5 minutes for Vault secrets. The server still decides; the window only makes a new sign-in.
 - **Google** is offered in the window when it is switched on. Google returns to the start page, so unsaved input is lost and the change must be repeated. The window says so.
 - **First access for a new account** does not ask. Leaving for Google there would lose the temporary password, which is shown only afterwards. If the sign-in gets too old at that moment, the rest is given in Manage.

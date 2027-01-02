@@ -23,9 +23,14 @@ const open = computed({
 watch(open, () => {
   password.value = '';
   failure.value = '';
+  // The refusal can arrive after signing out.
+  if (!props.auth.authenticated.value) open.value = false;
 });
-// Nothing may run later for a page that was left or a session that ended.
-watch([() => route.path, () => props.auth.authenticated.value], () => (open.value = false));
+// Nothing may run later for a page that was left, a session that ended or another account.
+watch(
+  [() => route.path, () => props.auth.authenticated.value, () => props.auth.email.value],
+  () => (open.value = false),
+);
 
 const focusPassword = () => document.getElementById('confirm-sign-in-password')?.focus();
 async function fail(message: MessageKey) {

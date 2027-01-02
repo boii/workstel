@@ -77,3 +77,20 @@ test('two refused actions share one window', async () => {
   assert.deepEqual(await Promise.all(results), [0, 1]);
   assert.deepEqual(runs, [2, 2]);
 });
+
+test('a refusal that arrives after leaving the page does not ask there', async (context) => {
+  const place = { pathname: '/admin/users' };
+  Object.defineProperty(globalThis, 'location', { value: place, configurable: true });
+  context.after(() => Reflect.deleteProperty(globalThis, 'location'));
+  let runs = 0;
+  await assert.rejects(
+    withRecentSignIn(async () => {
+      runs++;
+      place.pathname = '/settings';
+      throw refusal();
+    }),
+    { message: 'REAUTH_REQUIRED' },
+  );
+  assert.equal(signInRequest.value, null);
+  assert.equal(runs, 1);
+});

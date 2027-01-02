@@ -1,6 +1,11 @@
 import { ref, onScopeDispose } from 'vue';
 import type { Session } from '@supabase/supabase-js';
 import { getSupabase } from './client';
+import {
+  confirmPassword as confirmAccountPassword,
+  endSession,
+  sessionId,
+} from './confirm-password';
 import { runtime } from '../config/runtime';
 import { noModuleAccess, parseModuleAccess } from '../core/module-access';
 import type { ModuleAccess } from '../core/module-access';
@@ -121,6 +126,19 @@ export function useAuth() {
       return false;
     }
   }
+  /** A sign-in in another tab replaced the shared cookie and may have ended the session that this
+   * tab still uses. Take the new one from the cookie; its refresh event then checks the access. */
+  async function signedIn(session: Session | null) {
+    const client = getSupabase();
+    const current = generation;
+    const own = (await client.auth.getSession()).data.session;
+    if (sessionId(own?.access_token) === sessionId(session?.access_token)) {
+      // Signing out in the meantime wins.
+      if (current === generation) await synchronize(session);
+      return;
+    }
+    await client.auth.refreshSession({ refresh_token: 'http-only-session' });
+  }
   async function start() {
     if (runtime.demo || !runtime.configured || stop) return;
     const client = getSupabase();
@@ -128,7 +146,7 @@ export function useAuth() {
       // Password sign-in synchronizes once below; token refresh still rechecks access.
       if (busy.value && (event === 'SIGNED_IN' || restoring.value)) return;
       queueMicrotask(() => {
-        void synchronize(session);
+        void (event === 'SIGNED_IN' ? signedIn(session) : synchronize(session));
       });
     });
     stop = () => data.subscription.unsubscribe();
@@ -176,23 +194,12 @@ export function useAuth() {
       busy.value = false;
     }
   }
-  /** Signs the same account in again with its password, for actions that need a recent sign-in. */
-  async function confirmPassword(
-    password: string,
-  ): Promise<'confirmed' | 'confirmSignInWrong' | 'confirmSignInLimited' | 'confirmSignInFailed'> {
-    try {
-      const client = getSupabase();
-      const current = await client.auth.getUser();
-      const user = current.data.user;
-      if (current.error || !user?.email) return 'confirmSignInFailed';
-      const { data, error } = await client.auth.signInWithPassword({ email: user.email, password });
-      if (error?.status === 429) return 'confirmSignInLimited';
-      if (error?.code === 'invalid_credentials') return 'confirmSignInWrong';
-      return !error && data.user?.id === user.id ? 'confirmed' : 'confirmSignInFailed';
-    } catch {
-      return 'confirmSignInFailed';
-    }
-  }
+  const confirmPassword = (password: string) =>
+    confirmAccountPassword(getSupabase(), password, {
+      email: () => email.value,
+      signOut,
+      endSession: (token) => endSession(runtime.supabaseUrl, runtime.anonKey, token),
+    });
   async function google() {
     if (busy.value) return;
     if (!runtime.configured || !googleEnabled.value) {

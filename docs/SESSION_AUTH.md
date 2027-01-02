@@ -11,6 +11,10 @@ The real refresh token is AES-256-GCM encrypted by the Function and placed in a
 `Path=/`. The encryption key remains in a Cloudflare encrypted secret binding.
 The cookie has a fixed 12-hour lifetime from sign-in; rotating the refresh token
 does not extend that deadline. A new password sign-in starts a new deadline.
+Confirming a sign-in (SEC-23) is a new password sign-in: the browser then ends the
+session it replaced, with that session's own access token. This is best effort; if
+the request is lost, the replaced session stays until the sign-in service ends it.
+Other tabs hear about the new sign-in and take it from the cookie.
 Existing access tokens retain their Auth-issued expiry. Closing a tab does not
 sign out. Staff must explicitly sign out on shared devices.
 

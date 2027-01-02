@@ -43,7 +43,7 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', visibilityChanged);
   window.removeEventListener('blur', clear);
 });
-async function act(action: 'reveal' | 'copy') {
+async function act(action: 'reveal' | 'copy', repeated = false) {
   if (busy.value || !props.available || props.entry.status !== 'active') return;
   intent = action;
   failure.value = '';
@@ -77,28 +77,33 @@ async function act(action: 'reveal' | 'copy') {
   } catch (error) {
     if (current !== generation) return;
     const code = error instanceof SecretOperationError ? error.code : '';
-    if (code === 'REAUTH_REQUIRED') void signInAndRepeat(action);
+    if (code === 'REAUTH_REQUIRED' && !repeated) void signInAndRepeat(action);
     else
       failure.value =
-        code === 'ACCESS_DENIED'
-          ? messages.value.forbidden
-          : code === 'RATE_LIMITED'
-            ? messages.value.rateLimited
-            : code === 'SECRET_UNAVAILABLE'
-              ? messages.value.noPassword
-              : code === 'UNAUTHENTICATED'
-                ? messages.value.signedOut
-                : error instanceof SecretOperationError
-                  ? messages.value.secretError
-                  : messages.value.copyFailed;
+        code === 'REAUTH_REQUIRED'
+          ? messages.value.reauthenticate
+          : code === 'ACCESS_DENIED'
+            ? messages.value.forbidden
+            : code === 'RATE_LIMITED'
+              ? messages.value.rateLimited
+              : code === 'SECRET_UNAVAILABLE'
+                ? messages.value.noPassword
+                : code === 'UNAUTHENTICATED'
+                  ? messages.value.signedOut
+                  : error instanceof SecretOperationError
+                    ? messages.value.secretError
+                    : messages.value.copyFailed;
   } finally {
     if (current === generation) busy.value = false;
   }
 }
-// Starts over instead of keeping the request open, because leaving the window clears it.
+// Starts over, once, instead of keeping the request open, because leaving the window clears it.
 async function signInAndRepeat(action: 'reveal' | 'copy') {
   const shown = props.resetKey;
-  if ((await confirmSignIn()) && mounted && shown === props.resetKey) await act(action);
+  const confirmed = await confirmSignIn();
+  if (!mounted || shown !== props.resetKey) return;
+  if (confirmed) await act(action, true);
+  else failure.value = messages.value.reauthenticate;
 }
 </script>
 <template>
