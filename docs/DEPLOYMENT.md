@@ -709,7 +709,9 @@ Migration `202701020001_module_departments.sql` adds the column `installed_modul
 
 ## Role and modules in one save — 2 January 2027
 
-Not released yet.
+Released on 2 January 2027 from commit 1903130: the migration at 14:49 WIB, then the frontend at 14:49 WIB as Pages deployment `73fda632`. `scripts/verify-pages-deployment.mjs` passed. The ledger holds `202701020002` once, `authenticated` can run the function and `anon` cannot, and `module_access` (55 rows) and `staff_access` (25 rows) did not change. A call without a sign-in is refused. To go back, follow the rollback below. The database backup is `/var/backups/workstel/workstel-2027-01-02_1448-dept-1903130.dump` (not test-restored).
+
+Not tested in production: everything that needs a login, a real phone and Safari.
 
 Migration `202701020002_department_access.sql` adds one function, `workstel_admin_set_department_access`. It changes no table, stored row or existing function. Users then saves the role and the modules of a department in one call.
 
@@ -717,3 +719,12 @@ Migration `202701020002_department_access.sql` adds one function, `workstel_admi
 - **Check after applying it:** the ledger holds `202701020002` once, `authenticated` can run the function and `anon` cannot, and the number of rows in `module_access` and `staff_access` did not change. A call without a sign-in is refused.
 - **Check after the frontend:** a developer who has just signed in gives one module in Users and takes it away again.
 - **Rollback:** redeploy the older frontend first (Pages deployment `1457fe0b`), then run `infra/rollback-department-access.sql`. It removes the function and the ledger row and changes no access, so the migration can be applied again (tested in `supabase/tests/department-access.test.ts`). Run it before `infra/rollback-module-departments.sql` and `infra/rollback-access-recent-sign-in.sql` when those are needed too.
+
+## Confirm a sign-in in place — 2 January 2027
+
+Not released yet.
+
+Frontend only; no migration and no change to an edge function. Users, changing a password and Password Vault ask for the password in one window instead of signing the person out (SEC-23).
+
+- **Check after the release:** a developer whose last sign-in was more than 10 minutes ago gives one module in Users. The window appears, and after the password the module is given. Cancelling leaves the right as it was.
+- **Rollback:** redeploy the earlier frontend (Pages deployment `73fda632`).

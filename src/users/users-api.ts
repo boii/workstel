@@ -53,7 +53,6 @@ export interface VaultTransferResult {
 }
 export interface UsersApi {
   list(): Promise<UserDirectory>;
-  setMembership(userId: string, departmentId: string, input: MembershipInput): Promise<void>;
   setModuleLevel(
     userId: string,
     departmentId: string,
@@ -211,13 +210,6 @@ export function createLiveUsersApi(rpc = moduleRpc, call = usersFunction): Users
   return {
     async list() {
       return parseDirectory(await rpc('workstel_admin_list_users', {}));
-    },
-    async setMembership(userId, departmentId, input) {
-      await rpc('workstel_admin_set_membership', {
-        p_user_id: userId,
-        p_department_id: departmentId,
-        p_input: input,
-      });
     },
     async setModuleLevel(userId, departmentId, moduleId, level) {
       await rpc('workstel_admin_set_module_level', {

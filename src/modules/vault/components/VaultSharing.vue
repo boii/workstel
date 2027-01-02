@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import ModuleDialog from '../../../shared/module-dialog.vue';
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
+import { needsRecentSignIn, withRecentSignIn } from '../../../auth/recent-sign-in';
 import { vaultRpc } from '../live-api';
 import type { VaultEntry } from '../types';
 import { useVaultMessages } from '../composables/useVaultMessages';
-import VaultSecretDialog from './VaultSecretDialog.vue';
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{ entry: VaultEntry }>();
 const emit = defineEmits<{ changed: []; transferred: [] }>();
@@ -75,52 +75,41 @@ async function load() {
     if (!disposed) loading.value = false;
   }
 }
-// Sharing and transferring need a recent sign-in. Ask for it, then run the same change again.
-const verify = ref(false);
-let waiting: (() => Promise<void>) | undefined;
-let repeating = false;
-function needsSignIn(error: unknown, again: () => Promise<void>) {
-  // Refused right after a new sign-in: show the error instead of asking without end.
-  if (repeating || !(error instanceof Error) || error.message !== 'REAUTH_REQUIRED') return false;
-  waiting = again;
-  verify.value = true;
-  return true;
+// Sharing and transferring need a recent sign-in. Without one nothing was saved, but the browser
+// already flipped a department checkbox, so the stored state is shown again.
+async function failed(error: unknown) {
+  const unconfirmed = needsRecentSignIn(error);
+  if (unconfirmed) await load();
+  if (disposed) return;
+  const code = error instanceof Error ? error.message : '';
+  failure.value = unconfirmed
+    ? messages.value.reauthenticate
+    : code === 'VERSION_CONFLICT'
+      ? messages.value.conflict
+      : code === 'RECIPIENT_UNAVAILABLE'
+        ? messages.value.transferUnavailable
+        : messages.value.shareError;
 }
-async function verified() {
-  const again = waiting;
-  waiting = undefined;
-  repeating = true;
-  await again?.();
-  repeating = false;
-}
-watch(verify, (shown) => {
-  if (shown || !waiting) return;
-  waiting = undefined;
-  // Cancelled: the browser already flipped a department checkbox, so show the stored state.
-  void load();
-});
 async function change(recipient: string, action: 'grant' | 'revoke') {
   if (busy.value || loading.value || !recipient.trim()) return;
   busy.value = true;
   failure.value = '';
   try {
-    await vaultRpc('vault_set_share', {
-      p_hotel_id: props.entry.hotelId,
-      p_account_id: props.entry.id,
-      p_email: recipient.trim(),
-      p_expected_version: version.value,
-      p_action: action,
-    });
+    await withRecentSignIn(() =>
+      vaultRpc('vault_set_share', {
+        p_hotel_id: props.entry.hotelId,
+        p_account_id: props.entry.id,
+        p_email: recipient.trim(),
+        p_expected_version: version.value,
+        p_action: action,
+      }),
+    );
     if (disposed) return;
     email.value = '';
     await load();
     emit('changed');
   } catch (error) {
-    if (!disposed && !needsSignIn(error, () => change(recipient, action)))
-      failure.value =
-        error instanceof Error && error.message === 'VERSION_CONFLICT'
-          ? messages.value.conflict
-          : messages.value.shareError;
+    if (!disposed) await failed(error);
   } finally {
     if (!disposed) busy.value = false;
   }
@@ -130,22 +119,20 @@ async function shareDepartment(departmentId: string, shared: boolean) {
   busy.value = true;
   failure.value = '';
   try {
-    await vaultRpc('vault_set_department_share', {
-      p_hotel_id: props.entry.hotelId,
-      p_account_id: props.entry.id,
-      p_department_id: departmentId,
-      p_expected_version: version.value,
-      p_action: shared ? 'grant' : 'revoke',
-    });
+    await withRecentSignIn(() =>
+      vaultRpc('vault_set_department_share', {
+        p_hotel_id: props.entry.hotelId,
+        p_account_id: props.entry.id,
+        p_department_id: departmentId,
+        p_expected_version: version.value,
+        p_action: shared ? 'grant' : 'revoke',
+      }),
+    );
     if (disposed) return;
     await load();
     emit('changed');
   } catch (error) {
-    if (!disposed && !needsSignIn(error, () => shareDepartment(departmentId, shared)))
-      failure.value =
-        error instanceof Error && error.message === 'VERSION_CONFLICT'
-          ? messages.value.conflict
-          : messages.value.shareError;
+    if (!disposed) await failed(error);
   } finally {
     if (!disposed) busy.value = false;
   }
@@ -156,25 +143,21 @@ async function transfer() {
   busy.value = true;
   failure.value = '';
   try {
-    await vaultRpc('vault_transfer_owner', {
-      p_hotel_id: props.entry.hotelId,
-      p_account_id: props.entry.id,
-      p_email: newOwner.value.trim(),
-      p_expected_version: version.value,
-      p_keep_reader: keepAccess.value,
-    });
+    await withRecentSignIn(() =>
+      vaultRpc('vault_transfer_owner', {
+        p_hotel_id: props.entry.hotelId,
+        p_account_id: props.entry.id,
+        p_email: newOwner.value.trim(),
+        p_expected_version: version.value,
+        p_keep_reader: keepAccess.value,
+      }),
+    );
     if (disposed) return;
     // The caller is no longer the owner, so the sharing dialog has nothing left to manage.
     emit('transferred');
     open.value = false;
   } catch (error) {
-    if (!disposed && !needsSignIn(error, transfer))
-      failure.value =
-        error instanceof Error && error.message === 'VERSION_CONFLICT'
-          ? messages.value.conflict
-          : error instanceof Error && error.message === 'RECIPIENT_UNAVAILABLE'
-            ? messages.value.transferUnavailable
-            : messages.value.shareError;
+    if (!disposed) await failed(error);
   } finally {
     if (!disposed) busy.value = false;
   }
@@ -338,13 +321,6 @@ onUnmounted(() => {
       </p>
       <p class="vault-transfer-confirm-body">{{ messages.transferConfirmBody }}</p>
     </ModuleDialog>
-    <VaultSecretDialog
-      v-if="verify"
-      v-model="verify"
-      :entry="entry"
-      mode="verify"
-      @verified="verified"
-    />
     <template #actions="{ close }">
       <v-btn
         variant="text"

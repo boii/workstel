@@ -4,20 +4,19 @@ import { t } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { usersFunction } from './users-api';
 import { userErrorKey } from './user-errors';
+import { withRecentSignIn } from '../auth/recent-sign-in';
 
 /** New-password form; the value is sent once to the server and never stored by the page. */
 const props = defineProps<{ demo: boolean; required?: boolean }>();
-const emit = defineEmits<{ changed: []; signInAgain: [] }>();
+const emit = defineEmits<{ changed: [] }>();
 const password = ref('');
 const confirmation = ref('');
 const error = ref<MessageKey | ''>('');
 const saving = ref(false);
-const reauth = ref(false);
 const dirty = computed(() => Boolean(password.value || confirmation.value));
 
 async function submit() {
   if (saving.value) return;
-  reauth.value = false;
   if (password.value.trim().length < 12 || new TextEncoder().encode(password.value).length > 72) {
     error.value = 'passwordWeak';
     return;
@@ -29,18 +28,18 @@ async function submit() {
   saving.value = true;
   error.value = '';
   try {
-    if (!props.demo) await usersFunction('change-password', { password: password.value });
+    if (!props.demo)
+      await withRecentSignIn(() => usersFunction('change-password', { password: password.value }));
     password.value = '';
     confirmation.value = '';
     emit('changed');
   } catch (failure) {
     error.value = userErrorKey(failure);
-    reauth.value = error.value === 'reauthRequired';
   } finally {
     saving.value = false;
   }
 }
-defineExpose({ saving, dirty, reauth, submit });
+defineExpose({ saving, dirty, submit });
 </script>
 <template>
   <v-form
@@ -59,7 +58,7 @@ defineExpose({ saving, dirty, reauth, submit });
     </p>
     <v-alert
       v-if="error"
-      :type="reauth ? 'info' : 'error'"
+      type="error"
       variant="tonal"
       density="compact"
       role="alert"
@@ -97,12 +96,6 @@ defineExpose({ saving, dirty, reauth, submit });
       class="password-actions"
     >
       <v-btn
-        v-if="reauth"
-        variant="tonal"
-        prepend-icon="mdi-login"
-        @click="emit('signInAgain')"
-        >{{ t('signInAgain') }}</v-btn
-      ><v-btn
         color="primary"
         type="submit"
         :loading="saving"

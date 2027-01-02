@@ -21,6 +21,7 @@ import {
 import type { AccessChange, AccessRole } from './access-roles';
 import type {
   DepartmentRef,
+  Membership,
   MembershipInput,
   ModuleLevel,
   OwnedVaultAccount,
@@ -30,6 +31,7 @@ import type {
 } from './users-api';
 import { userErrorKey } from './user-errors';
 import { ModuleRequestError } from '../core/module-rpc';
+import { withRecentSignIn } from '../auth/recent-sign-in';
 
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{
@@ -120,7 +122,9 @@ async function transferVault() {
   if (!user || !target || busy.value) return;
   busy.value = true;
   try {
-    vaultResult.value = await props.api.transferVaultAccounts(user.id, target);
+    vaultResult.value = await withRecentSignIn(() =>
+      props.api.transferVaultAccounts(user.id, target),
+    );
     owned.value = await props.api.ownedVaultAccounts(user.id);
     emit('changed', 'userSaved');
   } catch (error) {
@@ -164,7 +168,7 @@ async function run(action: () => Promise<void>) {
   if (busy.value || !props.user) return;
   busy.value = true;
   try {
-    await action();
+    await withRecentSignIn(action);
     emit('changed', 'userSaved');
   } catch (error) {
     emit('failed', userErrorKey(error));
@@ -176,7 +180,7 @@ async function save(key: string, action: () => Promise<void>) {
   if (busy.value || pending.value.has(key) || !props.user) return;
   pending.value = new Set(pending.value).add(key);
   try {
-    await action();
+    await withRecentSignIn(action);
     saved.value = true;
   } catch (error) {
     saved.value = false;
@@ -234,14 +238,20 @@ function toggleDetail(departmentId: string, open: boolean) {
   else next.delete(departmentId);
   detailed.value = next;
 }
-function setVault(departmentId: string, flags: Omit<MembershipInput, 'enabled'>) {
-  const { enabled } = membershipOf(props.user, departmentId);
-  return props.api.setMembership(props.user!.id, departmentId, { enabled, ...flags });
+// Vault rights are part of the membership, so they also start from the rights as they are now.
+function saveVault(
+  departmentId: string,
+  change: (now: Membership) => Omit<MembershipInput, 'enabled'>,
+) {
+  return saveAccess(departmentId, (user) => {
+    const now = membershipOf(user, departmentId);
+    return { membership: { enabled: now.enabled, ...change(now) }, levels: {} };
+  });
 }
 function saveLevel(departmentId: string, moduleId: string, value: ModuleLevel) {
   void save(departmentId, () =>
     moduleId === vaultId
-      ? setVault(departmentId, vaultFlags(value, membershipOf(props.user, departmentId).canAudit))
+      ? saveVault(departmentId, (now) => vaultFlags(value, now.canAudit))
       : props.api.setModuleLevel(props.user!.id, departmentId, moduleId, value),
   );
 }
@@ -303,9 +313,12 @@ function setLevel(department: DepartmentRef, moduleId: string, value: AccessRole
 }
 function setVaultActivity(departmentId: string, value: boolean) {
   toggleDetail(departmentId, true);
-  const { canRead, canWrite, canArchive } = membershipOf(props.user, departmentId);
   void save(departmentId, () =>
-    setVault(departmentId, { canRead, canWrite, canArchive, canAudit: value }),
+    saveVault(departmentId, ({ canRead, canWrite, canArchive }) => {
+      // The activity right ends with Vault itself, so it is not given back without it.
+      if (!canRead) throw new ModuleRequestError('ACCESS_CHANGED');
+      return { canRead, canWrite, canArchive, canAudit: value };
+    }),
   );
 }
 function setDeveloper(value: boolean) {
@@ -335,7 +348,7 @@ async function confirmAction() {
   }
   busy.value = true;
   try {
-    const { temporaryPassword } = await props.api.resetPassword(user.id);
+    const { temporaryPassword } = await withRecentSignIn(() => props.api.resetPassword(user.id));
     emit('temporaryPassword', user.email, temporaryPassword);
     emit('changed', 'userSaved');
   } catch (error) {

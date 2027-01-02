@@ -225,17 +225,9 @@ function granted(assignment: StaffAssignment) {
         ref="passwordForm"
         :demo="demo"
         @changed="passwordChanged"
-        @sign-in-again="emit('signOut')"
       />
       <template #actions="{ close }">
         <v-btn
-          v-if="passwordForm?.reauth"
-          variant="tonal"
-          prepend-icon="mdi-login"
-          @click="emit('signOut')"
-          >{{ t('signInAgain') }}</v-btn
-        ><v-btn
-          v-else
           variant="text"
           :disabled="passwordForm?.saving"
           @click="close"

@@ -176,6 +176,23 @@ export function useAuth() {
       busy.value = false;
     }
   }
+  /** Signs the same account in again with its password, for actions that need a recent sign-in. */
+  async function confirmPassword(
+    password: string,
+  ): Promise<'confirmed' | 'confirmSignInWrong' | 'confirmSignInLimited' | 'confirmSignInFailed'> {
+    try {
+      const client = getSupabase();
+      const current = await client.auth.getUser();
+      const user = current.data.user;
+      if (current.error || !user?.email) return 'confirmSignInFailed';
+      const { data, error } = await client.auth.signInWithPassword({ email: user.email, password });
+      if (error?.status === 429) return 'confirmSignInLimited';
+      if (error?.code === 'invalid_credentials') return 'confirmSignInWrong';
+      return !error && data.user?.id === user.id ? 'confirmed' : 'confirmSignInFailed';
+    } catch {
+      return 'confirmSignInFailed';
+    }
+  }
   async function google() {
     if (busy.value) return;
     if (!runtime.configured || !googleEnabled.value) {
@@ -239,6 +256,7 @@ export function useAuth() {
     emailEnabled,
     start,
     signIn,
+    confirmPassword,
     google,
     signOut,
   };

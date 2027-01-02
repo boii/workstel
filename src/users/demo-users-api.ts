@@ -93,13 +93,6 @@ export function createDemoUsersApi(): UsersApi {
         moduleDepartments: structuredClone(moduleDepartments),
       };
     },
-    async setMembership(userId, departmentId, input) {
-      const user = find(userId);
-      user.memberships = [
-        ...user.memberships.filter((m) => m.departmentId !== departmentId),
-        { departmentId, ...input },
-      ];
-    },
     async setModuleLevel(userId, departmentId, moduleId, level) {
       const user = find(userId);
       const code = departments.find((d) => d.id === departmentId)?.code ?? '';
@@ -123,7 +116,10 @@ export function createDemoUsersApi(): UsersApi {
       try {
         for (const [moduleId, level] of Object.entries(levels))
           await api.setModuleLevel(userId, departmentId, moduleId, level);
-        await api.setMembership(userId, departmentId, input);
+        user.memberships = [
+          ...user.memberships.filter((m) => m.departmentId !== departmentId),
+          { departmentId, ...input },
+        ];
       } catch (error) {
         Object.assign(user, before);
         throw error;

@@ -45,8 +45,8 @@ memory, cleared after 30 seconds, on blur/hidden tab, list refresh/filter change
 detail/dialog opening and component disposal. Requests are aborted/invalidated
 when cleared so a delayed response cannot reopen a password. Copy feedback is
 local; the device clipboard and its history cannot be reliably cleared.
-Reauthentication reuses the existing identity check and resumes only the
-requested action. No secret is fetched automatically for list rows.
+Reauthentication uses the shared sign-in window (SEC-23) and then repeats only
+the requested action. No secret is fetched automatically for list rows.
 
 The access selector filters loaded metadata only; counts say "loaded accounts"
 and a pagination hint explains the scope while more pages remain. Search,

@@ -2,20 +2,18 @@
 import ModuleDialog from '../../../shared/module-dialog.vue';
 import { onMounted, onUnmounted, ref } from 'vue';
 import type { VaultEntry } from '../types';
-import { getSupabase } from '../../../auth/client';
+import { confirmSignIn, withRecentSignIn } from '../../../auth/recent-sign-in';
 import { secretOperation, SecretOperationError } from '../secret-api';
 import { useVaultMessages } from '../composables/useVaultMessages';
 const open = defineModel<boolean>({ required: true });
-const props = defineProps<{ entry: VaultEntry; mode: 'write' | 'reveal' | 'verify' }>();
-const emit = defineEmits<{ changed: []; verified: [] }>();
+const props = defineProps<{ entry: VaultEntry; mode: 'write' | 'reveal' }>();
+const emit = defineEmits<{ changed: [] }>();
 const messages = useVaultMessages();
 const loading = ref(true),
   busy = ref(false),
   failure = ref(''),
-  requiresAuth = ref(false),
   password = ref(''),
   confirmation = ref(''),
-  loginPassword = ref(''),
   revealed = ref(''),
   hasSecret = ref(false),
   version = ref<number | null>(null),
@@ -33,11 +31,9 @@ function clearSensitive() {
   clearReveal();
   password.value = '';
   confirmation.value = '';
-  loginPassword.value = '';
 }
 function errorMessage(error: unknown) {
   const code = error instanceof SecretOperationError ? error.code : '';
-  requiresAuth.value = code === 'REAUTH_REQUIRED';
   failure.value =
     code === 'REAUTH_REQUIRED'
       ? messages.value.reauthenticate
@@ -65,7 +61,8 @@ async function inspect() {
     if (disposed) return;
     hasSecret.value = result.hasSecret === true;
     version.value = result.version ?? null;
-    requiresAuth.value = result.reauthRequired === true;
+    // Ask before a new password is typed, not after it.
+    if (result.reauthRequired && !(await confirmSignIn())) open.value = false;
   } catch (error) {
     if (!disposed) errorMessage(error);
   } finally {
@@ -73,7 +70,6 @@ async function inspect() {
   }
 }
 async function act() {
-  if (props.mode === 'verify') return;
   if (busy.value || loading.value || version.value === null) return;
   clearReveal();
   failure.value = '';
@@ -94,15 +90,19 @@ async function act() {
           accountId: props.entry.id,
           password: password.value,
           expectedVersion: version.value,
-          requestId: crypto.randomUUID(),
         }
       : { accountId: props.entry.id };
   password.value = '';
   confirmation.value = '';
   try {
-    const result = await secretOperation(props.mode, input, controller.signal);
+    const result = await withRecentSignIn(() =>
+      secretOperation(
+        props.mode,
+        props.mode === 'write' ? { ...input, requestId: crypto.randomUUID() } : input,
+        controller.signal,
+      ),
+    );
     if (disposed) return;
-    requiresAuth.value = false;
     if (props.mode === 'reveal') {
       if (document.visibilityState !== 'visible') return;
       revealed.value = result.password ?? '';
@@ -117,35 +117,6 @@ async function act() {
     }
   } catch (error) {
     if (!disposed) errorMessage(error);
-  } finally {
-    if (!disposed) busy.value = false;
-  }
-}
-async function reauthenticate() {
-  if (busy.value || !loginPassword.value) return;
-  busy.value = true;
-  failure.value = '';
-  const credential = loginPassword.value;
-  loginPassword.value = '';
-  try {
-    const client = getSupabase();
-    const current = await client.auth.getUser();
-    if (!current.data.user?.email || current.error) throw Error();
-    const { data, error } = await client.auth.signInWithPassword({
-      email: current.data.user.email,
-      password: credential,
-    });
-    if (error || data.user?.id !== current.data.user.id) throw Error();
-    if (disposed) return;
-    requiresAuth.value = false;
-    if (props.mode === 'verify') {
-      emit('verified');
-      open.value = false;
-      return;
-    }
-    await inspect();
-  } catch {
-    if (!disposed) failure.value = messages.value.reauthenticationFailed;
   } finally {
     if (!disposed) busy.value = false;
   }
@@ -165,10 +136,7 @@ function visibilityChanged() {
 onMounted(() => {
   document.addEventListener('visibilitychange', visibilityChanged);
   window.addEventListener('blur', clearSensitive);
-  if (props.mode === 'verify') {
-    loading.value = false;
-    requiresAuth.value = true;
-  } else void inspect();
+  void inspect();
 });
 onUnmounted(() => {
   disposed = true;
@@ -182,18 +150,10 @@ onUnmounted(() => {
   <ModuleDialog
     v-model="open"
     class="vault-dialog"
-    :title="
-      mode === 'verify'
-        ? messages.verifyIdentity
-        : mode === 'write'
-          ? messages.setPassword
-          : messages.reveal
-    "
+    :title="mode === 'write' ? messages.setPassword : messages.reveal"
     :subtitle="entry.name"
     :busy="busy"
-    :dirty="
-      Boolean((mode === 'write' && (password || confirmation)) || (requiresAuth && loginPassword))
-    "
+    :dirty="Boolean(mode === 'write' && (password || confirmation))"
   >
     <v-alert
       v-if="failure"
@@ -217,25 +177,6 @@ onUnmounted(() => {
       v-if="loading"
       type="list-item-two-line"
     />
-    <v-form
-      v-else-if="requiresAuth"
-      id="vault-verify-form"
-      class="vault-panel-fields"
-      @submit.prevent="reauthenticate"
-    >
-      <p class="vault-field-hint vault-panel-intro">
-        {{ mode === 'verify' ? messages.inlineReauthenticateHint : messages.reauthenticateHint }}
-      </p>
-      <v-text-field
-        v-model="loginPassword"
-        type="password"
-        :label="messages.signInPassword"
-        autocomplete="current-password"
-        required
-        :disabled="busy"
-        autofocus
-      />
-    </v-form>
     <v-form
       v-else-if="mode === 'write' && version !== null"
       id="vault-password-form"
@@ -294,16 +235,7 @@ onUnmounted(() => {
         >{{ messages.close }}</v-btn
       >
       <v-btn
-        v-if="!loading && requiresAuth"
-        type="submit"
-        form="vault-verify-form"
-        color="primary"
-        :loading="busy"
-        :disabled="!loginPassword || busy"
-        >{{ messages.verifyIdentity }}</v-btn
-      >
-      <v-btn
-        v-else-if="!loading && mode === 'write' && version !== null"
+        v-if="!loading && mode === 'write' && version !== null"
         type="submit"
         form="vault-password-form"
         color="primary"
@@ -334,7 +266,7 @@ onUnmounted(() => {
         >
       </template>
       <v-btn
-        v-else-if="!loading && version === null && !requiresAuth"
+        v-else-if="!loading && version === null"
         variant="text"
         :disabled="busy"
         @click="inspect"

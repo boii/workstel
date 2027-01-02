@@ -85,7 +85,7 @@ The owner approved asking for a recent sign-in before every change that gives so
 
 - **Ten minutes.** Department access, module levels, the developer role, Vault transfers and Vault shares need a password or Google sign-in from the last 10 minutes. The database checks it, so it also holds outside the app.
 - **Taking access away.** Removing a Vault share works with an older sign-in. Users changes rights in both directions through the same functions, so there it always asks.
-- **Staff who use Google** sign out and back in first. There is no shorter way yet.
+- **Staff who use Google** signed out and back in first. Since 2 January 2027 they confirm in place; see "Confirm a sign-in in place".
 - **Not included:** switching a module on or off. It changes availability and gives nobody rights. Linking a casual worker's account for self check-in is not included either: it opens only that worker's own attendance.
 
 ## Departments that use a module — 2 January 2027
@@ -117,6 +117,19 @@ The owner asked for an easier way to set roles that stays simple and lasts. Befo
 - **Select all modules.** One button per department in Manage adds the modules that are missing, with the role the person has there, and never removes one. It includes Password Vault, because pressing it is a deliberate choice, and never Vault activity. It is hidden without a role, for "Custom" rights and while rights are set per module.
 - **First access in Add user.** Optional: either one department with a role, or the same access as a colleague. The department's modules start selected, except Password Vault. The role has no default and is asked again for another department, so nobody gets rights by accident. At least one module is needed. More departments follow in Manage.
 - **The account comes first.** When the account is created but giving access fails, the temporary password is still shown, and Manage then opens with a message.
-- **One save per department.** `workstel_admin_set_department_access` saves the role and the modules together, or nothing. Before this, a lost connection could leave half of them behind. It calls the two functions that existed, so their checks and audit events stay the same. Choosing a role and selecting all modules first read the rights again, and stop when someone else has changed the department's role or switched it off in the meantime. Two changes at the very same moment are still possible; the last one counts, and both are in the audit log.
+- **One save per department.** `workstel_admin_set_department_access` saves the role and the modules together, or nothing. Before this, a lost connection could leave half of them behind. It calls the two functions that existed, so their checks and audit events stay the same. Choosing a role, selecting all modules and changing Password Vault rights first read the rights again, and stop when someone else has changed the department's role or switched it off in the meantime. Two changes at the very same moment are still possible; the last one counts, and both are in the audit log.
 - **Users** shows each person's departments and roles in the list, at most two and then how many more, with the filtered department first.
 - **Not built:** a role editor, approval steps, changing many people at once, and giving a new module to existing staff automatically.
+
+## Confirm a sign-in in place — 2 January 2027
+
+Rule: SEC-23.
+
+A change that needs a recent sign-in used to end with "Sign in again", which signed the person out. They then had to come back and repeat the change. The owner approved asking for the password where the person is.
+
+- **One window.** Users, changing a password and Password Vault ask in the same window. After the right password the change runs once more, from its start, so it reads the rights again. A second refusal ends with a message.
+- **Cancelling saves nothing.** The screen shows the stored rights again. Leaving the page or the end of the session cancels too.
+- **The limits stay:** 10 minutes, and 5 minutes for Vault secrets. The server still decides; the window only makes a new sign-in.
+- **Google** is offered in the window when it is switched on. Google returns to the start page, so unsaved input is lost and the change must be repeated. The window says so.
+- **First access for a new account** does not ask. Leaving for Google there would lose the temporary password, which is shown only afterwards. If the sign-in gets too old at that moment, the rest is given in Manage.
+- **Not built:** keeping a change while someone goes to Google and back.

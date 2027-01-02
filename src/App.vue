@@ -35,6 +35,7 @@ import type { ModuleManifest } from './core/module';
 import { runtime } from './config/runtime';
 import { useAuth } from './auth/useAuth';
 import PasswordSignIn from './auth/PasswordSignIn.vue';
+import ConfirmSignIn from './auth/confirm-sign-in.vue';
 import OptionalFields from './shared/optional-fields.vue';
 import { usePersistedRef } from './core/use-persisted-ref';
 import { useShortcuts } from './core/use-shortcuts';
@@ -553,7 +554,6 @@ function logout() {
           :demo="runtime.demo"
           required
           @changed="passwordChanged"
-          @sign-in-again="logout"
         />
       </v-card>
     </main>
@@ -948,7 +948,6 @@ function logout() {
             v-else-if="view === 'Users' && isDeveloper"
             :demo="runtime.demo"
             :self-email="auth.email.value"
-            @sign-out="logout"
           />
           <!-- ModulePage inside renders the heading, as module pages do. -->
           <AuditPage
@@ -989,6 +988,7 @@ function logout() {
       ></template
     >
 
+    <ConfirmSignIn :auth="auth" />
     <ModuleDialog
       v-model="creating"
       :title="t('createTask')"

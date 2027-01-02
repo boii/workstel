@@ -26,10 +26,10 @@ import {
 import InitialAccess from './initial-access.vue';
 import TemporaryPassword from './temporary-password.vue';
 import UserDialog from './user-dialog.vue';
+import { withRecentSignIn } from '../auth/recent-sign-in';
 import { emailPattern, isDisplayName, userErrorKey } from './user-errors';
 
 const props = defineProps<{ demo: boolean; selfEmail: string }>();
-const emit = defineEmits<{ signOut: [] }>();
 const api: UsersApi = props.demo ? createDemoUsersApi() : createLiveUsersApi();
 const directory = ref<UserDirectory>({
   users: [],
@@ -169,11 +169,8 @@ async function changed(message: MessageKey) {
   notice.value = t(message);
   await load();
 }
-// Account changes need a recent sign-in; this asks for one.
-const reauthOpen = ref(false);
 function failed(message: MessageKey) {
-  if (message === 'reauthRequired') reauthOpen.value = true;
-  else notice.value = t(message);
+  notice.value = t(message);
   void load();
 }
 
@@ -224,6 +221,8 @@ async function copyAccess(source: UserRecord, userId: string, skipped: string[])
   }
 }
 // Gives a new account the access chosen in the form. Returns what was left out, if anything.
+// It never asks for a new sign-in: leaving for Google would lose the temporary password, which is
+// not shown yet. When the sign-in gets too old right here, the rest is given in Manage.
 async function giveAccess(userId: string) {
   const { mode, departmentId, role, modules, copyFrom } = access.value;
   const skipped: string[] = [];
@@ -271,7 +270,7 @@ async function create() {
   creating.value = true;
   createFailure.value = '';
   try {
-    const created = await api.create(value, name);
+    const created = await withRecentSignIn(() => api.create(value, name));
     // The account exists from here on, so its password is always shown, whatever happens to the
     // access. What was left out is reported once the password is closed and Manage opens.
     accessNotice.value = await giveAccess(created.userId);
@@ -285,9 +284,7 @@ async function create() {
     );
     selectedId.value = ready && !accessNotice.value ? null : created.userId;
   } catch (error) {
-    const message = userErrorKey(error);
-    if (message === 'reauthRequired') reauthOpen.value = true;
-    else createFailure.value = t(message);
+    createFailure.value = t(userErrorKey(error));
   } finally {
     creating.value = false;
   }
@@ -533,14 +530,6 @@ function forgetPassword() {
     :password="passwordValue"
     @closed="forgetPassword"
   />
-  <ModuleDialog
-    v-model="reauthOpen"
-    :title="t('signInAgain')"
-    :confirm-label="t('signInAgain')"
-    @confirm="emit('signOut')"
-  >
-    <p>{{ t('reauthRequired') }}</p>
-  </ModuleDialog>
   <UndoSnackbar
     :message="notice"
     :undo="null"

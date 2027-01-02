@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue';
 import type { VaultEntry } from '../types';
+import { confirmSignIn } from '../../../auth/recent-sign-in';
 import { secretOperation, SecretOperationError } from '../secret-api';
 import { useVaultMessages } from '../composables/useVaultMessages';
-import VaultSecretDialog from './VaultSecretDialog.vue';
 const props = defineProps<{ entry: VaultEntry; available: boolean; resetKey: number }>();
 const messages = useVaultMessages();
 const revealed = ref(''),
   busy = ref(false),
   failure = ref(''),
-  copied = ref(false),
-  verify = ref(false);
+  copied = ref(false);
 let generation = 0;
+let mounted = true;
 let pending: AbortController | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
@@ -34,11 +34,11 @@ watch(
   () => props.resetKey,
   () => {
     clear();
-    verify.value = false;
     failure.value = '';
   },
 );
 onUnmounted(() => {
+  mounted = false;
   clear();
   document.removeEventListener('visibilitychange', visibilityChanged);
   window.removeEventListener('blur', clear);
@@ -77,7 +77,7 @@ async function act(action: 'reveal' | 'copy') {
   } catch (error) {
     if (current !== generation) return;
     const code = error instanceof SecretOperationError ? error.code : '';
-    if (code === 'REAUTH_REQUIRED') verify.value = true;
+    if (code === 'REAUTH_REQUIRED') void signInAndRepeat(action);
     else
       failure.value =
         code === 'ACCESS_DENIED'
@@ -95,9 +95,10 @@ async function act(action: 'reveal' | 'copy') {
     if (current === generation) busy.value = false;
   }
 }
-function verified() {
-  verify.value = false;
-  void act(intent);
+// Starts over instead of keeping the request open, because leaving the window clears it.
+async function signInAndRepeat(action: 'reveal' | 'copy') {
+  const shown = props.resetKey;
+  if ((await confirmSignIn()) && mounted && shown === props.resetKey) await act(action);
 }
 </script>
 <template>
@@ -144,12 +145,5 @@ function verified() {
     >
       {{ failure }}
     </p>
-    <VaultSecretDialog
-      v-if="verify"
-      v-model="verify"
-      :entry="entry"
-      mode="verify"
-      @verified="verified"
-    />
   </div>
 </template>
