@@ -753,7 +753,9 @@ Migration `202701020004_checklist_open_problems.sql` adds two columns, a check a
 - **Check after the frontend:** a problem reported yesterday stands above the lists of today, and is gone after "Mark as solved".
 - **Rollback:** redeploy the earlier frontend (Pages deployment `e56bd664`). That alone is enough, and the columns can stay. To remove them too, run `infra/rollback-checklist-problems.sql`. It stops when a problem is marked as solved, because that would be lost. The migration can be applied again afterwards (tested in `supabase/tests/checklist.test.ts`). Run it before `infra/rollback-daily-checklist.sql` when that is needed too.
 
-## Ask before taking back a colleague's tick — not released yet
+## Ask before taking back a colleague's tick — 2 January 2027
+
+Released on 2 January 2027 at 21:50 WIB: commit c2ac92d, migration applied after a backup, Pages deployment `f17470eb`. The checks after the migration and `scripts/verify-pages-deployment.mjs` passed. The owner chose to release it without an independent review. Nothing that needs a sign-in was tested on the live server.
 
 Migration `202701020005_checklist_own_ticks.sql` replaces one function, `workstel_private.checklist_day_items`, which now adds `mine` to each task. It changes no table, no stored record and no access.
 

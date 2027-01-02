@@ -36,7 +36,7 @@ Open problems:
 
 Ticks of a colleague:
 
-- [ ] Operator applies `202701020005_checklist_own_ticks.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
+- [x] Operator applies `202701020005_checklist_own_ticks.sql` after a backup, then deploys the frontend (see `docs/DEPLOYMENT.md`).
 - [ ] Signed-in check on the live server with two accounts: the tick of the other person asks, an own tick does not.
 
 ## Not implemented
